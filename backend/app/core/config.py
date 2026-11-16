@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     resend_from_email: str = ""
     contact_notification_to: str = ""
     contact_notification_dry_run: bool = False
+    n8n_contact_webhook_url: str = ""
+    n8n_contact_webhook_secret: SecretStr = SecretStr("")
     trust_cloudflare_client_ip: bool = False
 
     # CORS origins supplied as a comma-separated ALLOWED_ORIGINS value.
