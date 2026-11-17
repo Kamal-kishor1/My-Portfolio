@@ -33,6 +33,7 @@ def client(monkeypatch):
     monkeypatch.setattr(settings, "resend_from_email", "")
     monkeypatch.setattr(settings, "contact_notification_to", "")
     monkeypatch.setattr(settings, "contact_notification_dry_run", False)
+    monkeypatch.setattr(settings, "n8n_api_key", SecretStr(""))
 
     with TestClient(app) as test_client:
         yield test_client
@@ -364,6 +365,90 @@ def test_contact_submission_and_admin_message_review(client: TestClient, monkeyp
     assert reviewed.status_code == 200
     assert reviewed.json()["is_read"] is True
     assert client.delete(f"/api/admin/contact-messages/{message_id}", headers=headers).status_code == 204
+
+
+def test_n8n_contact_reply_claim_and_result_are_private_and_idempotent(client: TestClient, monkeypatch):
+    import uuid
+
+    monkeypatch.setattr(settings, "n8n_api_key", SecretStr("local-n8n-test-key"))
+    response = client.post(
+        "/api/contact/",
+        json={
+            "name": "Reply Workflow Test",
+            "email": "recipient@example.com",
+            "message": "A valid message for the reply workflow test.",
+        },
+    )
+    assert response.status_code == 200
+    contact_id = response.json()["id"]
+    claim_id = str(uuid.uuid4())
+    claim_url = f"/api/internal/contact-replies/{contact_id}/claim"
+
+    assert client.post(claim_url, params={"claim_id": claim_id}).status_code == 401
+    auth = {"X-N8N-API-Key": "local-n8n-test-key"}
+    claim = client.post(claim_url, params={"claim_id": claim_id}, headers=auth)
+    assert claim.status_code == 200
+    assert claim.json() == {
+        "contact_id": contact_id,
+        "claim_id": claim_id,
+        "name": "Reply Workflow Test",
+        "email": "recipient@example.com",
+        "status": "sending",
+    }
+    assert client.post(claim_url, params={"claim_id": str(uuid.uuid4())}, headers=auth).status_code == 409
+
+    result_url = f"/api/internal/contact-replies/{contact_id}/result"
+    payload = {"claim_id": claim_id, "outcome": "sent", "provider_message_id": "provider-test-123"}
+    result = client.post(result_url, json=payload, headers=auth)
+    assert result.status_code == 200
+    assert result.json()["status"] == "sent"
+    assert result.json()["provider_message_id"] == "provider-test-123"
+    # A retry after a network timeout returns the same result without changing state.
+    assert client.post(result_url, json=payload, headers=auth).json() == result.json()
+
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        stored = db.query(ContactMessage).filter(ContactMessage.id == contact_id).one()
+        assert stored.reply_status == "sent"
+        assert stored.replied_at is not None
+        assert stored.reply_provider_id == "provider-test-123"
+
+
+def test_n8n_contact_reply_unconfigured_missing_contact_and_failed_result(client: TestClient, monkeypatch):
+    import uuid
+
+    headers = {"X-N8N-API-Key": "local-n8n-test-key"}
+    missing_url = "/api/internal/contact-replies/999999/claim"
+    assert client.post(missing_url, params={"claim_id": str(uuid.uuid4())}, headers=headers).status_code == 503
+
+    monkeypatch.setattr(settings, "n8n_api_key", SecretStr("local-n8n-test-key"))
+    missing = client.post(missing_url, params={"claim_id": str(uuid.uuid4())}, headers=headers)
+    assert missing.status_code == 404
+    response = client.post(
+        "/api/contact/",
+        json={"name": "Failure Case", "email": "failure@example.com", "message": "Valid contact for failure result test."},
+    )
+    contact_id = response.json()["id"]
+    claim_id = str(uuid.uuid4())
+    claim_url = f"/api/internal/contact-replies/{contact_id}/claim"
+    assert client.post(claim_url, params={"claim_id": claim_id}, headers=headers).status_code == 200
+    result_url = f"/api/internal/contact-replies/{contact_id}/result"
+    failed = client.post(
+        result_url,
+        json={"claim_id": claim_id, "outcome": "failed"},
+        headers=headers,
+    )
+    assert failed.status_code == 200
+    assert failed.json()["status"] == "failed"
+    assert failed.json()["replied_at"] is None
+    assert client.post(claim_url, params={"claim_id": str(uuid.uuid4())}, headers=headers).status_code == 409
+
+    reset_url = f"/api/admin/contact-messages/{contact_id}/reply-reset"
+    assert client.post(reset_url).status_code == 401
+    admin_headers = {"Authorization": f"Bearer {login(client)}"}
+    reset = client.post(reset_url, headers=admin_headers)
+    assert reset.status_code == 200
+    assert reset.json() == {"id": contact_id, "reply_status": "unreplied"}
+    assert client.post(claim_url, params={"claim_id": str(uuid.uuid4())}, headers=headers).status_code == 200
 
 
 @pytest.mark.parametrize(
