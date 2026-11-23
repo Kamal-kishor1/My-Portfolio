@@ -84,7 +84,7 @@ services:
     # Migrations run on every startup - idempotent (alembic no-ops if already
     # up to date), and means a fresh `docker compose up` on a clean DB just works.
     command: >
-      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8002"
+      sh -c "alembic upgrade head && python scripts/seed_portfolio_content.py && uvicorn app.main:app --host 0.0.0.0 --port 8002"
 
   frontend:
     build:

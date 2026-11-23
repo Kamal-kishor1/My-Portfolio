@@ -1,10 +1,21 @@
 {
   "projects": [
     {
+      "title": "Enterprise Agentic RAG Platform",
+      "slug": "enterprise-agentic-rag-platform",
+      "summary": "An agentic RAG platform with async streaming, hybrid retrieval, reranking, and resilience features; reduced time-to-first-token to about 2–3 seconds.",
+      "description": "Built a LangGraph planner–retriever–responder platform with FastAPI async SSE streaming, Qdrant hybrid dense and BM25 retrieval using reciprocal rank fusion, and FlashRank reranking. On a 10-query benchmark, reduced time-to-first-token from 15.1 seconds to about 2–3 seconds and mean latency from 17.2 to 9.2 seconds. Added LiteLLM model fallback, Qdrant circuit breaker, Redis response cache, prompt-injection guardrails, and PII redaction. CI includes GitHub Actions, CodeQL, and Dependabot; reduced Docker image size from 3.2 GB to 550 MB and used Locust to load-test up to 1,000 simulated users.",
+      "tech_stack": ["LangGraph", "FastAPI", "Qdrant", "LiteLLM", "Redis", "PostgreSQL", "Docker"],
+      "repo_url": null,
+      "live_url": null,
+      "published": true,
+      "featured": true
+    },
+    {
       "title": "Multi-Tenant Learning Management System",
       "slug": "multi-tenant-learning-platform",
-      "summary": "Contributed to a multi-tenant learning platform, building FastAPI and PostgreSQL APIs, React interfaces, and containerized workflows.",
-      "description": "At Telite Systems, I have contributed to the development of a multi-tenant Learning Management System from its early stages. My work includes developing REST APIs with FastAPI and PostgreSQL, implementing responsive React components, maintaining Docker-based environments, troubleshooting application and CI/CD issues, and supporting AWS EC2 deployments.",
+      "summary": "Built core LMS features for company and college organizations, including 15+ APIs, tenant isolation, and Dockerized AWS deployments.",
+      "description": "As part of a four-person team moving from a Moodle prototype to a custom platform designed for 5,000–10,000 users, developed 15+ FastAPI and PostgreSQL REST endpoints and responsive React components. Secured tenant data with JWT, role-based and organization-scoped permissions, org_id, and PostgreSQL row-level security. Containerized eight Docker Compose services and deployed to AWS EC2 via SSH with an Nginx-fronted frontend. Diagnosed and fixed GitHub Actions CI/CD failures.",
       "tech_stack": ["FastAPI", "React", "PostgreSQL", "Docker", "GitHub Actions", "AWS EC2"],
       "repo_url": "https://github.com/kamal-telite/telite-lms/tree/Lokesh-Dev",
       "live_url": null,
@@ -72,17 +83,17 @@
     }
   ],
   "resume_entries": [
-    {"type":"experience","title":"Software Engineering Intern","organization":"Telite Systems Pvt. Ltd.","description":"Built core features of a multi-tenant LMS for company and college organizations, designed for 5,000–10,000 users, as part of a four-person team moving from a Moodle prototype to a custom platform; Developed 25+ FastAPI and PostgreSQL REST endpoints for courses, progress, quizzes, enrolments, assignments, gradebook, notifications, and administration, alongside responsive React components; Implemented JWT authentication with role-based and organization-scoped permissions, isolating tenant data with org_id and PostgreSQL row-level security; Containerized the platform with Docker Compose across eight services for development, production, and observability; Deployed releases to AWS EC2 through an SSH workflow with an Nginx-fronted frontend container and maintained the servers; Diagnosed and fixed GitHub Actions CI/CD failures to stabilize the deployment pipeline.","start_date":"2026-02-01","end_date":"2026-07-31","sort_order":1},
+    {"type":"experience","title":"Software Engineering Intern","organization":"Telite Systems Pvt Ltd","description":"Built core features of a multi-tenant LMS for company and college organizations, designed for 5,000–10,000 users, as part of a four-person team moving from a Moodle prototype to a custom platform; Developed 15+ FastAPI/PostgreSQL REST endpoints for courses, progress, quizzes, enrolments, assignments, gradebook, notifications, and admin management, plus responsive React UI components; Secured tenant data with JWT, role-based access and org-scoped permissions, enforcing isolation through org_id and PostgreSQL row-level security; Containerized the platform into eight Docker Compose services and deployed to AWS EC2 via SSH with an Nginx-fronted frontend; Diagnosed and fixed GitHub Actions CI/CD failures to stabilize the deployment pipeline.","start_date":"2026-02-01","end_date":"2026-07-31","sort_order":1},
     {"type":"education","title":"B.Tech, Electronics and Communication Engineering","organization":"THDC Institute of Hydropower Engineering and Technology (VMSB Uttarakhand Technical University)","description":"CGPA: 6.7/10 · Tehri, Uttarakhand","start_date":"2022-09-01","end_date":"2026-07-31","sort_order":1},
     {"type":"skill","title":"Programming Languages","organization":null,"description":"Python · C","start_date":null,"end_date":null,"sort_order":1},
-    {"type":"skill","title":"Backend Engineering","organization":null,"description":"FastAPI · REST APIs · JWT authentication · SQLAlchemy · PostgreSQL (row-level security) · pytest","start_date":null,"end_date":null,"sort_order":2},
+    {"type":"skill","title":"Backend Engineering","organization":null,"description":"FastAPI · REST APIs · async/SSE · JWT authentication · SQLAlchemy · PostgreSQL (row-level security) · Redis · pytest","start_date":null,"end_date":null,"sort_order":2},
     {"type":"skill","title":"Frontend Development","organization":null,"description":"React · HTML5 · CSS3 · Tailwind CSS · JavaScript · Streamlit","start_date":null,"end_date":null,"sort_order":3},
-    {"type":"skill","title":"Generative AI & Machine Learning","organization":null,"description":"LangGraph · LangChain · RAG · Qdrant · FlashRank · Sentence Transformers · Gemini API · Groq · scikit-learn · TensorFlow · TensorFlow Lite · NumPy · Pandas · NLP","start_date":null,"end_date":null,"sort_order":4},
+    {"type":"skill","title":"Generative AI & Machine Learning","organization":null,"description":"LangGraph · RAG · Qdrant · LiteLLM · FlashRank · scikit-learn · OpenCV · YOLOv8 · NumPy · Pandas · NLP","start_date":null,"end_date":null,"sort_order":4},
     {"type":"skill","title":"Computer Vision","organization":null,"description":"OpenCV · YOLOv8","start_date":null,"end_date":null,"sort_order":5},
-    {"type":"skill","title":"DevOps & Cloud","organization":null,"description":"Docker · Git · GitHub · GitHub Actions · AWS EC2 · Linux · Logfire","start_date":null,"end_date":null,"sort_order":6},
+    {"type":"skill","title":"DevOps & Cloud","organization":null,"description":"Docker · Docker Compose · Nginx · Git · GitHub Actions · CodeQL · AWS EC2 · Linux · Logfire · Locust","start_date":null,"end_date":null,"sort_order":6},
     {"type":"skill","title":"Embedded Systems & Automation","organization":null,"description":"Arduino · ESP32 · LoRa · Raspberry Pi · n8n","start_date":null,"end_date":null,"sort_order":7},
     {"type":"skill","title":"AI Tools","organization":null,"description":"Claude CLI · Codex · Antigravity IDE","start_date":null,"end_date":null,"sort_order":8},
-    {"type":"skill","title":"Certifications & Training","organization":null,"description":"Hands-On Python ML (Udemy) · Learn ML in 21 Days (Udemy) · AI Chatbot Bootcamp (YHills) · IoT using Arduino & Raspberry Pi (Digital Adda/MSME/THDC-IHET & Ensino R&D) · Facial Recognition with Python (Udemy) · Introduction to NLP (Analytics Vidhya)","start_date":null,"end_date":null,"sort_order":9},
-    {"type":"skill","title":"Leadership & Activities","organization":null,"description":"Digital Media Club Coordinator and Senior Mentor; led a five-day, 40-hour AR/VR workshop for 30 participants with two co-mentors · Participant, Smart India Hackathon 2025 internal round at THDC-IHET","start_date":null,"end_date":null,"sort_order":10}
+    {"type":"skill","title":"Certifications & Training","organization":null,"description":"Hands-On Python ML (Udemy) · Learn ML in 21 Days (Udemy) · IoT using Arduino & Raspberry Pi (Digital Adda/MSME/THDC-IHET & Ensino R&D) · Facial Recognition with Python (Udemy) · Introduction to NLP (Analytics Vidhya)","start_date":null,"end_date":null,"sort_order":9},
+    {"type":"skill","title":"Leadership & Activities","organization":null,"description":"Digital Media Club Coordinator and Senior Mentor; led a five-day, 40-hour AR/VR workshop for 30 participants with two fellow mentors","start_date":null,"end_date":null,"sort_order":10}
   ]
 }
