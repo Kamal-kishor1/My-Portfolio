@@ -3,6 +3,13 @@ import { Link } from "react-router-dom";
 import { getBlogPosts, getHomepagePhoto, getProjects, getResumeDownloadUrl, getSiteSettings, type BlogPostListItem, type HomepagePhoto, type Project } from "../../lib/api";
 import ProjectCard from "../../components/ProjectCard";
 import PageMeta from "../PageMeta";
+import { DEFAULT_HOMEPAGE_CONTENT, type HomepageContentSettings, type HeroTextColor } from "../../lib/api/siteSettings";
+
+const HERO_COLOR_CLASSES: Record<HeroTextColor, string> = {
+  text: "text-[var(--color-text)]",
+  muted: "text-[var(--color-text-muted)]",
+  accent: "text-[var(--color-accent)]",
+};
 
 export default function Home() {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -10,6 +17,7 @@ export default function Home() {
   const [photo, setPhoto] = useState<HomepagePhoto | null>(null);
   const [photoUnavailable, setPhotoUnavailable] = useState(false);
   const [openToWork, setOpenToWork] = useState({ enabled: true, text: "Open to work · Backend / AI-ML Engineer · India" });
+  const [homeContent, setHomeContent] = useState<HomepageContentSettings>(DEFAULT_HOMEPAGE_CONTENT);
   const [resumeAvailable, setResumeAvailable] = useState(false);
   useEffect(() => {
     getProjects().then(setProjects).catch(() => setProjects([]));
@@ -17,6 +25,7 @@ export default function Home() {
     getHomepagePhoto().then((image) => { setPhoto(image); setPhotoUnavailable(false); }).catch(() => setPhoto(null));
     getSiteSettings().then((settings) => {
       setOpenToWork({ enabled: settings.open_to_work_enabled, text: settings.open_to_work_text || "Open to work · Backend / AI-ML Engineer · India" });
+      setHomeContent(settings);
       setResumeAvailable(settings.resume_available);
     }).catch(() => undefined);
   }, []);
@@ -28,7 +37,7 @@ export default function Home() {
     <div className="mx-auto max-w-5xl px-4 max-[280px]:px-3 sm:px-6">
       <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-center gap-8 border-b border-[var(--color-border)] pb-14 pt-10 md:grid-cols-[minmax(0,1fr)_280px] md:gap-10 md:pb-20 md:pt-20 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-16">
         <div className="min-w-0">
-          <p className="mb-4 font-mono text-sm text-[var(--color-text-muted)] md:mb-5">Software Engineer · Backend · AI/ML</p>
+          <p className="mb-4 font-mono text-sm text-[var(--color-text-muted)] md:mb-5">{homeContent.hero_eyebrow}</p>
           <div
             className="grid transition-[grid-template-rows,opacity,padding-bottom] duration-300 motion-reduce:transition-none"
             style={{ gridTemplateRows: openToWork.enabled ? "1fr" : "0fr", opacity: openToWork.enabled ? 1 : 0, paddingBottom: openToWork.enabled ? "1rem" : 0 }}
@@ -41,9 +50,9 @@ export default function Home() {
               </p>
             </div>
           </div>
-          <h1 className="break-words text-[clamp(1.75rem,7.2vw,2.125rem)] font-semibold leading-[1.12] tracking-tight sm:text-5xl sm:leading-tight">I build useful software.<br/><span className="text-[var(--color-text-muted)]">From dependable APIs</span><br/><span className="text-[var(--color-accent)]">to intelligent applications.</span></h1>
-          <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-[var(--color-text-muted)] md:mt-6 md:text-base">I&apos;m Kamal Kishor, a software engineer with experience developing backend services and React interfaces for a multi-tenant learning platform. I enjoy solving practical problems across software, computer vision, machine learning, and connected devices—from a well-designed API to a resilient LoRa mesh network.</p>
-          <p className="mt-4 border-l-2 border-[var(--color-accent)] pl-4 font-mono text-xs leading-relaxed text-[var(--color-text-muted)] md:mt-5">Telite Systems internship · FastAPI · PostgreSQL · React · AWS EC2</p>
+          <h1 className="break-words text-[clamp(1.75rem,7.2vw,2.125rem)] font-semibold leading-[1.12] tracking-tight sm:text-5xl sm:leading-tight"><span className={HERO_COLOR_CLASSES[homeContent.hero_title_line_1_color]}>{homeContent.hero_title_line_1}</span><br/><span className={HERO_COLOR_CLASSES[homeContent.hero_title_line_2_color]}>{homeContent.hero_title_line_2}</span><br/><span className={HERO_COLOR_CLASSES[homeContent.hero_title_line_3_color]}>{homeContent.hero_title_line_3}</span></h1>
+          <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-[var(--color-text-muted)] md:mt-6 md:text-base">{homeContent.hero_summary}</p>
+          <p className="mt-4 border-l-2 border-[var(--color-accent)] pl-4 font-mono text-xs leading-relaxed text-[var(--color-text-muted)] md:mt-5">{homeContent.hero_proof_point}</p>
           <div className="mt-6 flex flex-wrap gap-3 font-mono text-sm md:mt-8 md:gap-4"><Link to="/projects" className="rounded-sm bg-[var(--color-accent)] px-4 py-2 font-medium text-[var(--color-bg)] transition-colors hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] max-[280px]:px-2 max-[280px]:text-xs">Explore my work</Link><Link to="/contact" className="rounded-sm border border-[var(--color-border)] px-4 py-2 transition-colors hover:border-[var(--color-accent)] max-[280px]:px-2 max-[280px]:text-xs">Contact me</Link>{resumeAvailable && <a href={getResumeDownloadUrl()} className="rounded-sm border border-[var(--color-border)] px-4 py-2 transition-colors hover:border-[var(--color-accent)] max-[280px]:px-2 max-[280px]:text-xs">Download PDF</a>}</div>
         </div>
         <div className="mx-auto w-full max-w-[280px] md:max-w-none">

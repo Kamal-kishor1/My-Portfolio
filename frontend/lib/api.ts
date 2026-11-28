@@ -1,6 +1,7 @@
 import { apiFetch as requestApi } from "./api/client";
 import type { Project, ProjectDetail } from "@/types/project";
 import type { SkillCategory } from "@/types/skill";
+import type { HomepageContentSettings } from "./api/siteSettings";
 
 export type { Project, ProjectDetail } from "@/types/project";
 
@@ -52,7 +53,7 @@ export type PublicSiteSettings = {
   open_to_work_enabled: boolean;
   open_to_work_text: string;
   resume_available: boolean;
-};
+} & HomepageContentSettings;
 
 async function apiFetch<T>(path: string, revalidateSeconds = 60): Promise<T> {
   void revalidateSeconds;

@@ -6,6 +6,14 @@ from app.models.media import Media
 from app.models.seo_meta import SeoMeta
 from app.schemas.site import HomepagePhotoOut
 from app.schemas.site_setting import PublicSiteSettings
+from app.schemas.site_setting import (
+    DEFAULT_HERO_EYEBROW,
+    DEFAULT_HERO_PROOF_POINT,
+    DEFAULT_HERO_SUMMARY,
+    DEFAULT_HERO_TITLE_LINE_1,
+    DEFAULT_HERO_TITLE_LINE_2,
+    DEFAULT_HERO_TITLE_LINE_3,
+)
 from app.models.site_setting import SiteSetting
 from app.services.object_storage import resolve_media_url
 
@@ -17,6 +25,15 @@ _PUBLIC_SETTING_KEYS = {
     "github_url",
     "open_to_work_enabled",
     "open_to_work_text",
+    "hero_eyebrow",
+    "hero_title_line_1",
+    "hero_title_line_2",
+    "hero_title_line_3",
+    "hero_title_line_1_color",
+    "hero_title_line_2_color",
+    "hero_title_line_3_color",
+    "hero_summary",
+    "hero_proof_point",
 }
 
 
@@ -43,6 +60,15 @@ def get_public_site_settings(db: Session = Depends(get_db)):
         github_url=values.get("github_url") or None,
         open_to_work_enabled=(values.get("open_to_work_enabled", "true").lower() == "true"),
         open_to_work_text=(values.get("open_to_work_text") or "").strip() or "Open to work · Backend / AI-ML Engineer · India",
+        hero_eyebrow=(values.get("hero_eyebrow") or "").strip() or DEFAULT_HERO_EYEBROW,
+        hero_title_line_1=(values.get("hero_title_line_1") or "").strip() or DEFAULT_HERO_TITLE_LINE_1,
+        hero_title_line_2=(values.get("hero_title_line_2") or "").strip() or DEFAULT_HERO_TITLE_LINE_2,
+        hero_title_line_3=(values.get("hero_title_line_3") or "").strip() or DEFAULT_HERO_TITLE_LINE_3,
+        hero_title_line_1_color=values.get("hero_title_line_1_color") or "text",
+        hero_title_line_2_color=values.get("hero_title_line_2_color") or "muted",
+        hero_title_line_3_color=values.get("hero_title_line_3_color") or "accent",
+        hero_summary=(values.get("hero_summary") or "").strip() or DEFAULT_HERO_SUMMARY,
+        hero_proof_point=(values.get("hero_proof_point") or "").strip() or DEFAULT_HERO_PROOF_POINT,
         resume_available=bool(resume_media and resume_media.storage_key),
     )
 

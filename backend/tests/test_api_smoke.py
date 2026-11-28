@@ -88,15 +88,83 @@ def test_health_and_public_reads(client: TestClient):
     assert public_settings.status_code == 200
     assert public_settings.json()["open_to_work_enabled"] is True
     assert public_settings.json()["open_to_work_text"] == "Open to work · Backend / AI-ML Engineer · India"
+    assert public_settings.json()["hero_eyebrow"] == "Software Engineer · Backend · AI/ML"
+    assert public_settings.json()["hero_title_line_1"] == "I build useful software."
+    assert public_settings.json()["hero_title_line_2"] == "From dependable APIs"
+    assert public_settings.json()["hero_title_line_3"] == "to intelligent applications."
+    assert public_settings.json()["hero_title_line_1_color"] == "text"
+    assert public_settings.json()["hero_title_line_2_color"] == "muted"
+    assert public_settings.json()["hero_title_line_3_color"] == "accent"
+    assert public_settings.json()["hero_proof_point"] == "Telite Systems internship · FastAPI · PostgreSQL · React · AWS EC2"
     assert set(public_settings.json()) == {
         "contact_email",
         "linkedin_url",
         "github_url",
         "open_to_work_enabled",
         "open_to_work_text",
+        "hero_eyebrow",
+        "hero_title_line_1",
+        "hero_title_line_2",
+        "hero_title_line_3",
+        "hero_title_line_1_color",
+        "hero_title_line_2_color",
+        "hero_title_line_3_color",
+        "hero_summary",
+        "hero_proof_point",
         "resume_available",
     }
     assert admin_email not in public_settings.text
+
+
+def test_homepage_content_settings_use_defaults_and_preserve_omitted_fields(client):
+    defaults = client.get("/api/site-settings").json()
+    assert defaults["hero_summary"].startswith("I'm Kamal Kishor, a software engineer")
+
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    legacy_payload = {
+        "contact_email": None,
+        "linkedin_url": None,
+        "github_url": None,
+        "open_to_work_enabled": True,
+        "open_to_work_text": "Open to work · Backend / AI-ML Engineer · India",
+    }
+    legacy_save = client.put("/api/admin/site-settings/", headers=headers, json=legacy_payload)
+    assert legacy_save.status_code == 200
+    assert legacy_save.json()["hero_eyebrow"] == defaults["hero_eyebrow"]
+
+    custom_payload = {
+        **legacy_payload,
+        "hero_eyebrow": "Backend · Applied AI",
+        "hero_title_line_1": "Build reliable services.",
+        "hero_title_line_2": "Design for failure.",
+        "hero_title_line_3": "Ship useful AI.",
+        "hero_title_line_1_color": "accent",
+        "hero_title_line_2_color": "text",
+        "hero_title_line_3_color": "muted",
+        "hero_summary": "A custom homepage summary.",
+        "hero_proof_point": "A custom proof point.",
+    }
+    custom_save = client.put("/api/admin/site-settings/", headers=headers, json=custom_payload)
+    assert custom_save.status_code == 200
+    assert custom_save.json()["hero_title_line_1_color"] == "accent"
+    public = client.get("/api/site-settings").json()
+    assert public["hero_eyebrow"] == "Backend · Applied AI"
+    assert public["hero_title_line_1"] == "Build reliable services."
+    assert public["hero_title_line_2_color"] == "text"
+    assert public["hero_summary"] == "A custom homepage summary."
+    assert public["hero_proof_point"] == "A custom proof point."
+
+    preserved = client.put("/api/admin/site-settings/", headers=headers, json=legacy_payload)
+    assert preserved.status_code == 200
+    assert preserved.json()["hero_title_line_1"] == "Build reliable services."
+    assert preserved.json()["hero_title_line_1_color"] == "accent"
+
+    invalid_color = client.put(
+        "/api/admin/site-settings/",
+        headers=headers,
+        json={**legacy_payload, "hero_title_line_1_color": "#123456"},
+    )
+    assert invalid_color.status_code == 422
 
 
 def test_health_reports_unreachable_database_without_claiming_connected(client: TestClient):
@@ -826,7 +894,21 @@ def test_resume_pdf_upload_select_download_clear_delete_and_validation(client: T
     public_settings = client.get("/api/site-settings")
     assert public_settings.status_code == 200
     assert set(public_settings.json()) == {
-        "contact_email", "linkedin_url", "github_url", "open_to_work_enabled", "open_to_work_text", "resume_available"
+        "contact_email",
+        "linkedin_url",
+        "github_url",
+        "open_to_work_enabled",
+        "open_to_work_text",
+        "hero_eyebrow",
+        "hero_title_line_1",
+        "hero_title_line_2",
+        "hero_title_line_3",
+        "hero_title_line_1_color",
+        "hero_title_line_2_color",
+        "hero_title_line_3_color",
+        "hero_summary",
+        "hero_proof_point",
+        "resume_available",
     }
     assert "smoke-admin@example.com" not in public_settings.text
 
