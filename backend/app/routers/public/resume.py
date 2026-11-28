@@ -35,3 +35,21 @@ def download_resume(db: Session = Depends(get_db)):
 
     url = presigned_download_url(media.storage_key, filename="Kamal_Kishor_Resume.pdf")
     return RedirectResponse(url=url, status_code=302)
+
+
+@router.get("/preview", include_in_schema=True)
+def preview_resume(db: Session = Depends(get_db)):
+    """Redirect to a short-lived inline PDF URL for the public résumé preview."""
+    setting = db.query(SiteSetting).filter(SiteSetting.key == "resume_pdf").first()
+    media = (
+        db.query(Media)
+        .filter(Media.id == setting.media_id, Media.content_type == "application/pdf")
+        .first()
+        if setting and setting.media_id
+        else None
+    )
+    if not media or not media.storage_key:
+        raise HTTPException(status_code=404, detail="Résumé PDF is not available")
+
+    url = presigned_download_url(media.storage_key, filename="Kamal_Kishor_Resume.pdf", inline=True)
+    return RedirectResponse(url=url, status_code=302)

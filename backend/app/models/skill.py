@@ -10,3 +10,4 @@ class Skill(Base):
     category_id = Column(Integer, ForeignKey("resume_entries.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String, nullable=False)
     sort_order = Column(Integer, default=0, nullable=False)
+    level = Column(String(16), nullable=True)

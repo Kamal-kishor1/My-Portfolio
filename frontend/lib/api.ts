@@ -97,6 +97,10 @@ export function getResumeDownloadUrl(): string {
   return `${API_BASE}/api/resume/download`;
 }
 
+export function getResumePreviewUrl(): string {
+  return `${API_BASE}/api/resume/preview`;
+}
+
 export async function getHealth(): Promise<{ status: string; database?: string; checked_at?: string } | null> {
   try {
     const res = await requestApi(`${API_BASE}/health`);

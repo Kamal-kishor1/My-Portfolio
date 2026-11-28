@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.dependencies.auth import require_role
 from app.models.user import User
-from app.schemas.skill import SkillCategoryOut, SkillCreate, SkillOut, SkillReorder
+from app.schemas.skill import SkillCategoryOut, SkillCreate, SkillOut, SkillReorder, SkillUpdate
 from app.services import skill_service
 from app.services.admin_audit import record_admin_action
 
@@ -21,6 +21,15 @@ def list_skill_categories(db: Session = Depends(get_db), current_user: User = De
 def create_skill(payload: SkillCreate, db: Session = Depends(get_db), current_user: User = Depends(_require_editor)):
     skill = skill_service.create_skill(db, payload.category_id, payload.name)
     record_admin_action(db, current_user, "create", "skill", skill.id)
+    db.commit()
+    db.refresh(skill)
+    return skill
+
+
+@router.patch("/{skill_id}", response_model=SkillOut)
+def update_skill(skill_id: int, payload: SkillUpdate, db: Session = Depends(get_db), current_user: User = Depends(_require_editor)):
+    skill = skill_service.update_skill_level(db, skill_id, payload.level)
+    record_admin_action(db, current_user, "update", "skill", skill.id)
     db.commit()
     db.refresh(skill)
     return skill

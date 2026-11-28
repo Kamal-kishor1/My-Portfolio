@@ -61,6 +61,15 @@ def create_skill(db: Session, category_id: int, name: str) -> Skill:
     return skill
 
 
+def update_skill_level(db: Session, skill_id: int, level: str | None) -> Skill:
+    skill = db.query(Skill).filter(Skill.id == skill_id).first()
+    if not skill:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skill not found")
+    skill.level = level
+    db.flush()
+    return skill
+
+
 def delete_skill(db: Session, skill_id: int) -> int:
     skill = db.query(Skill).filter(Skill.id == skill_id).with_for_update().first()
     if not skill:

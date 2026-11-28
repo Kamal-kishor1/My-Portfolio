@@ -40,8 +40,8 @@ export default function StatusBar() {
     status === "online" ? "api: online" : status === "offline" ? "api: offline" : "api: checking\u2026";
 
   return (
-    <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
-      <div className="mx-auto max-w-5xl px-6 py-2 flex items-center justify-between text-xs font-mono text-[var(--color-text-muted)]">
+    <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]/50">
+      <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-1.5 font-mono text-[11px] text-[var(--color-text-muted)]">
         <div className="flex items-center gap-2">
           <span
             className={`inline-block h-1.5 w-1.5 rounded-full ${dotColor} ${

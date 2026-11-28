@@ -3,6 +3,7 @@ export interface SkillItem {
   category_id: number;
   name: string;
   sort_order: number;
+  level: "strong" | "basic" | null;
 }
 
 export interface SkillCategory {

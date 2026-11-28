@@ -52,7 +52,7 @@ export default function ProjectCard({
             </span>
           </div>
         )}
-        {project.live_url && <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 font-mono text-[10px] text-[var(--color-status-live)]">
+        {project.live_url && <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 font-mono text-xs text-[var(--color-status-live)]">
           <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-status-live)]" aria-hidden="true" />
           Live
         </div>}
@@ -87,7 +87,7 @@ export default function ProjectCard({
             {project.tech_stack.map((tech) => (
               <span
                 key={tech}
-                className="rounded-sm border border-[var(--color-border)] px-2 py-0.5 font-mono text-[11px] text-[var(--color-text-muted)]"
+                className="rounded-sm border border-[var(--color-border)] px-2 py-0.5 font-mono text-xs text-[var(--color-text-muted)]"
               >
                 {tech}
               </span>

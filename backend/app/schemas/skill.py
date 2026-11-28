@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -6,6 +8,7 @@ class SkillOut(BaseModel):
     category_id: int
     name: str
     sort_order: int
+    level: Literal["strong", "basic"] | None = None
 
     model_config = {"from_attributes": True}
 
@@ -22,6 +25,10 @@ class SkillCategoryOut(BaseModel):
 class SkillCreate(BaseModel):
     category_id: int
     name: str
+
+
+class SkillUpdate(BaseModel):
+    level: Literal["strong", "basic"] | None = None
 
 
 class SkillOrderCategory(BaseModel):

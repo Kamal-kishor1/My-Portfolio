@@ -272,6 +272,31 @@ def test_project_post_relations_cover_visibility_and_delete(client: TestClient):
         assert next(post for post in surviving_posts if post.id == post_ids["unlinked-post"]).project_id is None
 
 
+def test_skill_strength_is_optional_and_publicly_visible(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    category = client.post(
+        "/api/admin/resume-entries/",
+        headers=headers,
+        json={"type": "skill", "title": "Backend", "description": "FastAPI"},
+    )
+    assert category.status_code == 201
+    skills = client.get("/api/admin/skills/", headers=headers).json()
+    skill = skills[0]["skills"][0]
+    assert skill["level"] is None
+
+    classified = client.patch(f"/api/admin/skills/{skill['id']}", headers=headers, json={"level": "strong"})
+    assert classified.status_code == 200
+    assert classified.json()["level"] == "strong"
+    public_skill = client.get("/api/skills/").json()[0]["skills"][0]
+    assert public_skill["level"] == "strong"
+
+    cleared = client.patch(f"/api/admin/skills/{skill['id']}", headers=headers, json={"level": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["level"] is None
+    assert client.patch(f"/api/admin/skills/{skill['id']}", headers=headers, json={"level": "expert"}).status_code == 422
+    assert client.patch(f"/api/admin/skills/{skill['id']}", json={"level": "basic"}).status_code == 401
+
+
 def test_skill_reorder_moves_items_and_categories_atomically(client: TestClient):
     headers = {"Authorization": f"Bearer {login(client)}"}
     first = client.post(
@@ -679,15 +704,19 @@ def test_admin_site_settings_and_resume_media_delete_safety(client: TestClient, 
 
     signed_urls = []
 
-    def fake_presigned_download_url(key: str, filename: str | None = None) -> str:
-        signed_urls.append((key, filename))
+    def fake_presigned_download_url(key: str, filename: str | None = None, inline: bool = False) -> str:
+        signed_urls.append((key, filename, inline))
         return "https://storage.example/signed-resume"
 
     monkeypatch.setattr("app.routers.public.resume.presigned_download_url", fake_presigned_download_url)
     download = client.get("/api/resume/download", follow_redirects=False)
     assert download.status_code == 302
     assert download.headers["location"] == "https://storage.example/signed-resume"
-    assert signed_urls == [("portfolio/resume.pdf", "Kamal_Kishor_Resume.pdf")]
+    assert signed_urls == [("portfolio/resume.pdf", "Kamal_Kishor_Resume.pdf", False)]
+    preview = client.get("/api/resume/preview", follow_redirects=False)
+    assert preview.status_code == 302
+    assert preview.headers["location"] == "https://storage.example/signed-resume"
+    assert signed_urls[-1] == ("portfolio/resume.pdf", "Kamal_Kishor_Resume.pdf", True)
 
     assert client.delete(f"/api/admin/media/{media_id}", headers=headers).status_code == 204
     assert client.get("/api/site-settings").json()["resume_available"] is False
@@ -790,6 +819,10 @@ def test_resume_pdf_upload_select_download_clear_delete_and_validation(client: T
     assert "Kamal_Kishor_Resume.pdf" in download.headers["location"]
     assert signed_parameters[-1][0] == "get_object"
     assert signed_parameters[-1][1]["ResponseContentDisposition"] == 'attachment; filename="Kamal_Kishor_Resume.pdf"'
+    preview = client.get("/api/resume/preview", follow_redirects=False)
+    assert preview.status_code == 302
+    assert "Kamal_Kishor_Resume.pdf" in preview.headers["location"]
+    assert signed_parameters[-1][1]["ResponseContentDisposition"] == 'inline; filename="Kamal_Kishor_Resume.pdf"'
 
     cleared = client.put(
         "/api/admin/site-settings/",

@@ -21,7 +21,7 @@ export default function Blog() {
             <p className="mb-2 line-clamp-1 text-sm text-[var(--color-text-muted)]">{post.summary}</p>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs text-[var(--color-text-muted)]">{post.reading_time_minutes} min read</span>
-              {post.tags.map((tag) => <span key={tag} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 font-mono text-[10px] text-[var(--color-text-muted)]">{tag}</span>)}
+              {post.tags.map((tag) => <span key={tag} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 font-mono text-xs text-[var(--color-text-muted)]">{tag}</span>)}
             </div>
           </div>
           <span aria-hidden="true" className="shrink-0 font-mono text-[var(--color-accent)]">→</span>

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ResumeEntry, ResumeEntryInput } from "@/types/resumeEntry";
 import type { SkillCategory } from "@/types/skill";
 import { createResumeEntry, deleteResumeEntry, listResumeEntries, updateResumeEntry } from "@/lib/api/resumeEntries";
-import { createSkill, deleteSkill, listSkills, reorderSkills } from "@/lib/api/skills";
+import { createSkill, deleteSkill, listSkills, reorderSkills, updateSkillLevel } from "@/lib/api/skills";
 import { ResumeEntryForm } from "./resume/ResumeEntryForm";
 import { ReorderHandle } from "./ReorderHandle";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -105,6 +105,20 @@ export function SkillsTab() {
     catch (err) { setError(err instanceof Error ? err.message : "Could not add skill."); }
   }
 
+  async function setSkillLevel(skillId: number, level: "strong" | "basic" | null) {
+    const previous = categories;
+    setCategories((current) => current.map((category) => ({ ...category, skills: category.skills.map((skill) => skill.id === skillId ? { ...skill, level } : skill) })));
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await updateSkillLevel(skillId, level);
+      setCategories((current) => current.map((category) => ({ ...category, skills: category.skills.map((skill) => skill.id === skillId ? updated : skill) })));
+    } catch (err) {
+      setCategories(previous);
+      setError(err instanceof Error ? err.message : "Could not update skill classification.");
+    } finally { setSaving(false); }
+  }
+
   async function confirmDelete() {
     if (!deleteTarget) return;
     try {
@@ -133,7 +147,7 @@ export function SkillsTab() {
         </div>
         {category.skills.length ? <ul className="mt-4 space-y-2">{category.skills.map((skill, skillIndex) => <li key={skill.id} className="flex flex-wrap items-center justify-between gap-3 rounded border border-[var(--admin-border)] px-3 py-2">
           <div className="flex items-center gap-3"><ReorderHandle label={skill.name} groupId={`skills-${category.id}`} index={skillIndex} count={category.skills.length} onMove={(from, to) => reorderSkill(category.id, from, to)} /><span className="font-mono text-xs text-[var(--admin-text)]">{skill.name}</span></div>
-          <div className="flex items-center gap-3"><label className="font-mono text-[10px] text-[var(--admin-text-muted)]">MOVE TO <select disabled={saving} value={category.id} onChange={(event) => moveSkill(skill.id, category.id, Number(event.target.value))} className="ml-2 rounded border border-[var(--admin-border)] bg-[var(--admin-bg)] px-2 py-1 text-[var(--admin-text)]">{skillEntries.filter((item) => item.id !== category.id).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><button onClick={() => setDeleteTarget({ kind: "skill", id: skill.id, name: skill.name })} className="font-mono text-[10px] text-[var(--admin-danger)]">DELETE</button></div>
+          <div className="flex items-center gap-3"><label className="font-mono text-xs text-[var(--admin-text-muted)]">LEVEL <select disabled={saving} aria-label={`Classify ${skill.name}`} value={skill.level ?? ""} onChange={(event) => void setSkillLevel(skill.id, event.target.value ? event.target.value as "strong" | "basic" : null)} className="ml-2 rounded border border-[var(--admin-border)] bg-[var(--admin-bg)] px-2 py-1 text-sm text-[var(--admin-text)]"><option value="">Not set</option><option value="strong">Strong</option><option value="basic">Basic</option></select></label><label className="font-mono text-xs text-[var(--admin-text-muted)]">MOVE TO <select disabled={saving} value={category.id} onChange={(event) => moveSkill(skill.id, category.id, Number(event.target.value))} className="ml-2 rounded border border-[var(--admin-border)] bg-[var(--admin-bg)] px-2 py-1 text-sm text-[var(--admin-text)]">{skillEntries.filter((item) => item.id !== category.id).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><button onClick={() => setDeleteTarget({ kind: "skill", id: skill.id, name: skill.name })} className="font-mono text-xs text-[var(--admin-danger)]">DELETE</button></div>
         </li>)}</ul> : <p className="mt-4 font-mono text-[10px] text-[var(--admin-text-faint)]">No visible skills. This category is hidden on the public Skills page.</p>}
         <form className="mt-4 flex max-w-md gap-2" onSubmit={(event) => { event.preventDefault(); void addSkill(category.id); }}><input value={newSkill[category.id] ?? ""} onChange={(event) => setNewSkill((previous) => ({ ...previous, [category.id]: event.target.value }))} aria-label={`Add skill to ${entry.title}`} placeholder="Add skill" className="min-w-0 flex-1 rounded border border-[var(--admin-border)] bg-[var(--admin-bg)] px-3 py-2 font-mono text-xs text-[var(--admin-text)]" /><button className="rounded border border-[var(--admin-border)] px-3 py-2 font-mono text-[10px] text-[var(--admin-text)]">ADD</button></form>
       </section>;

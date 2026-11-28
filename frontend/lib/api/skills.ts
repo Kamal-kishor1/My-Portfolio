@@ -16,6 +16,12 @@ export async function createSkill(category_id: number, name: string): Promise<Sk
   return res.json();
 }
 
+export async function updateSkillLevel(id: number, level: SkillItem["level"]): Promise<SkillItem> {
+  const res = await apiFetch(`${BASE}/${id}`, { method: "PATCH", body: JSON.stringify({ level }) });
+  if (!res.ok) throw new Error(`Failed to update skill (${res.status})`);
+  return res.json();
+}
+
 export async function deleteSkill(id: number): Promise<void> {
   const res = await apiFetch(`${BASE}/${id}`, { method: "DELETE" });
   if (!res.ok) throw new Error(`Failed to delete skill (${res.status})`);

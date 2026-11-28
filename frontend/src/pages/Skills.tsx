@@ -28,6 +28,7 @@ export default function Skills() {
         <p className="mt-4 max-w-2xl leading-relaxed text-[var(--color-text-muted)]">
           A practical toolkit shaped by building web applications, machine learning projects, computer vision systems, and connected devices.
         </p>
+        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--color-text-muted)]">Skills can be marked as strong or basic in the admin. Unclassified items remain neutral; professional experience is described separately on the Experience page.</p>
 
         {skills.length > 0 ? (
           <div className="mt-12 grid gap-5 md:grid-cols-2">
@@ -47,7 +48,7 @@ export default function Skills() {
                         key={item.id}
                         className="cursor-default rounded border border-[var(--color-border)] px-3 py-1.5 font-mono text-xs text-[var(--color-text-muted)] transition-all duration-150 ease-out hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-accent-dim)] hover:text-[var(--color-accent)] motion-reduce:transform-none motion-reduce:transition-none"
                       >
-                        {item.name}
+                        {item.name}{item.level && <span className="ml-2 border-l border-[var(--color-border)] pl-2 text-[var(--color-accent)]">{item.level === "strong" ? "Strong" : "Basic"}</span>}
                       </li>
                     ))}
                   </ul>

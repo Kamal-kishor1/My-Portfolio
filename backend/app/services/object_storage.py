@@ -39,10 +39,11 @@ def delete_object(key: str) -> None:
     _client().delete_object(Bucket=settings.neon_storage_bucket, Key=key)
 
 
-def presigned_download_url(key: str, filename: str | None = None) -> str:
+def presigned_download_url(key: str, filename: str | None = None, inline: bool = False) -> str:
     params = {"Bucket": settings.neon_storage_bucket, "Key": key}
     if filename:
-        params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
+        disposition = "inline" if inline else "attachment"
+        params["ResponseContentDisposition"] = f'{disposition}; filename="{filename}"'
     return _client(settings.aws_public_endpoint_url_s3 or None).generate_presigned_url(
         "get_object",
         Params=params,

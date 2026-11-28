@@ -12,6 +12,7 @@
   --color-accent-dim: #2e5aa8;
   --color-status-live: #4ade80;
   --color-amber: #f2b84b;
+  --color-danger: #fb7185;
   --font-mono-stack: ui-monospace, "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, monospace;
   --font-sans-stack: "IBM Plex Sans", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
 
@@ -61,10 +62,11 @@
   --color-border: #d7d5cc;
   --color-text: #1a1f2b;
   --color-text-muted: #5a6577;
-  --color-accent: #3b7bec;
+  --color-accent: #245fbd;
   --color-accent-dim: #2a5db0;
-  --color-status-live: #22b85e;
-  --color-amber: #c4871a;
+  --color-status-live: #147543;
+  --color-amber: #805300;
+  --color-danger: #b42318;
 
   --admin-bg: #ebece7;
   --admin-surface: #f4f4ef;
@@ -98,6 +100,8 @@ body {
   color: var(--color-text);
   font-family: var(--font-sans-stack);
 }
+
+.site-root :is(h1, h2, h3, h4, h5, h6) { font-family: var(--font-sans-stack); }
 
 ::selection {
   background: var(--color-accent);
@@ -138,6 +142,9 @@ body {
 .admin-root ::-webkit-scrollbar-track { background: transparent; }
 .admin-root ::-webkit-scrollbar-thumb { background: var(--admin-border-strong); border-radius: 4px; }
 .admin-root ::-webkit-scrollbar-thumb:hover { background: var(--admin-text-muted); }
+.admin-root nav button { font-size: .875rem; }
+.admin-root label > span { font-size: .875rem; }
+.admin-root [class*="rounded-full"] { font-size: .75rem; }
 
 /* Theme-aware styles shared by admin editor dialogs. */
 .admin-modal-backdrop { background: rgb(0 0 0 / 65%); }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { getSiteSettings } from "../lib/api";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -16,30 +16,32 @@ const NAV = [
 
 export default function SiteHeader() {
   const [githubUrl, setGithubUrl] = useState<string | null>(DEFAULT_GITHUB_URL);
+  const [linkedinUrl, setLinkedinUrl] = useState<string | null>(null);
 
   useEffect(() => {
     getSiteSettings()
-      .then((settings) => setGithubUrl(settings.github_url))
+      .then((settings) => { setGithubUrl(settings.github_url); setLinkedinUrl(settings.linkedin_url); })
       .catch(() => undefined);
   }, []);
 
   return (
     <header className="border-b border-[var(--color-border)]">
-      <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-4 px-6 py-5 sm:flex-row sm:items-center">
+      <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-4 px-6 py-5 lg:flex-row lg:items-center">
         <Link to="/" className="font-mono font-semibold tracking-tight text-lg">
           Kamal Kishor
         </Link>
-        <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-xs text-[var(--color-text-muted)] sm:gap-5 sm:text-sm">
+        <nav aria-label="Primary navigation" className="flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-sm text-[var(--color-text-muted)] sm:gap-5">
           {NAV.map((item) => (
-            <Link
+            <NavLink
               key={item.href}
               to={item.href}
-              className="hover:text-[var(--color-text)] transition-colors"
+              className={({ isActive }) => `transition-colors hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${isActive ? "font-semibold text-[var(--color-accent)]" : ""}`}
             >
               {item.label}
-            </Link>
+            </NavLink>
           ))}
           <ThemeToggle />
+          {linkedinUrl && <a href={linkedinUrl} target="_blank" rel="noreferrer" className="rounded-sm text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">LinkedIn<span className="sr-only"> (opens in a new tab)</span></a>}
           {githubUrl && (
             <a
               href={githubUrl}
