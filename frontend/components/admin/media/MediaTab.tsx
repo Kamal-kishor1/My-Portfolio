@@ -60,7 +60,7 @@ export function MediaTab() {
       await registerMedia({
         filename: form.filename,
         url: form.url,
-        alt_text: form.alt_text || null,
+        alt_text: form.alt_text.trim(),
       });
       setForm(EMPTY_FORM);
       setFormOpen(false);
@@ -78,7 +78,7 @@ export function MediaTab() {
     setError(null);
     setUploading(true);
     try {
-      await uploadMedia(selectedFile, uploadAltText);
+      await uploadMedia(selectedFile, uploadAltText.trim());
       setSelectedFile(null);
       setUploadAltText("");
       await refresh();
@@ -116,6 +116,10 @@ export function MediaTab() {
         Maximum upload size: 10 MB.
       </p>
 
+      {items.filter((item) => looksLikeImage(item) && !item.alt_text?.trim()).length > 0 && <p className="mb-4 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 font-mono text-xs text-amber-300">
+        {items.filter((item) => looksLikeImage(item) && !item.alt_text?.trim()).length} existing image(s) need alt text. Add it before using them as covers.
+      </p>}
+
       {error && (
         <p className="mb-4 rounded border border-[var(--admin-danger)]/30 bg-[var(--admin-danger)]/10 px-3 py-2 font-mono text-xs text-[var(--admin-danger)]">
           {error}
@@ -132,8 +136,8 @@ export function MediaTab() {
               onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
               className="w-full font-mono text-xs text-[var(--admin-text)]" />
           </label>
-          <Field label="ALT TEXT" value={uploadAltText} onChange={setUploadAltText} />
-          <button type="submit" disabled={uploading || !selectedFile}
+          <Field label="ALT TEXT" value={uploadAltText} onChange={setUploadAltText} required />
+          <button type="submit" disabled={uploading || !selectedFile || !uploadAltText.trim()}
             className="w-full rounded bg-[var(--admin-accent)] py-2 font-mono text-xs font-semibold tracking-[0.1em] text-[var(--admin-bg)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40">
             {uploading ? "UPLOADING…" : "UPLOAD"}
           </button>
@@ -161,10 +165,11 @@ export function MediaTab() {
             label="ALT TEXT"
             value={form.alt_text}
             onChange={(v) => setForm((f) => ({ ...f, alt_text: v }))}
+            required
           />
           <button
             type="submit"
-            disabled={registering || !form.filename || !form.url}
+            disabled={registering || !form.filename || !form.url || !form.alt_text.trim()}
             className="w-full rounded bg-[var(--admin-accent)] py-2 font-mono text-xs font-semibold tracking-[0.1em] text-[var(--admin-bg)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {registering ? "REGISTERING…" : "REGISTER"}

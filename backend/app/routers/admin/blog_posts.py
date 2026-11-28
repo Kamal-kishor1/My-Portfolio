@@ -14,7 +14,7 @@ _require_editor = require_role("admin", "editor")
 
 @router.get("/", response_model=list[BlogPostListItem])
 def list_all_posts(db: Session = Depends(get_db), current_user: User = Depends(_require_editor)):
-    return blog_post_service.list_posts(db, published_only=False)
+    return blog_post_service.list_post_summaries(db, published_only=False)
 
 
 @router.get("/{post_id}", response_model=BlogPostOut)

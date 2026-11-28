@@ -268,6 +268,50 @@ def test_refresh_token_can_only_be_rotated_once_concurrently(client: TestClient)
     assert results.count(401) == 1
 
 
+def test_blog_summary_tags_reading_time_and_publish_date(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    body = '---\ntags: ["Backend", "Reliability"]\n---\n\n# Example title\n\nA readable opening paragraph with useful context.\n\n## Details\nMore text.'
+    created = client.post(
+        "/api/admin/blog-posts/",
+        headers=headers,
+        json={"title": "Example title", "content": body},
+    )
+    assert created.status_code == 201
+    post = created.json()
+    assert post["summary"] is None
+    assert post["published_at"] is None
+
+    published = client.patch(
+        f"/api/admin/blog-posts/{post['id']}", headers=headers, json={"published": True}
+    ).json()
+    assert published["published_at"] is not None
+    item = next(row for row in client.get("/api/blog-posts/").json() if row["slug"] == post["slug"])
+    assert item["summary"] == "A readable opening paragraph with useful context."
+    assert item["tags"] == ["Backend", "Reliability"]
+    assert item["reading_time_minutes"] == 1
+    assert "content" not in item
+
+    updated = client.patch(
+        f"/api/admin/blog-posts/{post['id']}", headers=headers, json={"summary": "A chosen excerpt."}
+    )
+    assert updated.json()["summary"] == "A chosen excerpt."
+    item = next(row for row in client.get("/api/blog-posts/").json() if row["slug"] == post["slug"])
+    assert item["summary"] == "A chosen excerpt."
+    assert "content" not in item
+
+    empty_metadata = client.post(
+        "/api/admin/blog-posts/",
+        headers=headers,
+        json={"title": "No metadata", "content": "# No metadata\n\nFirst paragraph without a cover, summary, or tags."},
+    ).json()
+    client.patch(f"/api/admin/blog-posts/{empty_metadata['id']}", headers=headers, json={"published": True})
+    item = next(row for row in client.get("/api/blog-posts/").json() if row["slug"] == empty_metadata["slug"])
+    assert item["summary"] == "First paragraph without a cover, summary, or tags."
+    assert item["tags"] == []
+    assert item["cover_image_url"] is None
+    assert "content" not in item
+
+
 def test_admin_blog_resume_and_seo_crud_are_audited(client: TestClient):
     headers = {"Authorization": f"Bearer {login(client)}"}
 
@@ -544,6 +588,7 @@ def test_resume_pdf_upload_select_download_clear_delete_and_validation(client: T
         "/api/admin/media/upload",
         headers=headers,
         files={"file": ("Kamal_Kishor_Resume.pdf", pdf_body, "application/pdf")},
+        data={"alt_text": "Résumé document"},
     )
     assert upload.status_code == 201
     pdf_id = upload.json()["id"]
@@ -552,7 +597,7 @@ def test_resume_pdf_upload_select_download_clear_delete_and_validation(client: T
     non_pdf = client.post(
         "/api/admin/media/",
         headers=headers,
-        json={"filename": "not-resume.txt", "url": "https://files.local.test/not-resume.txt"},
+        json={"filename": "not-resume.txt", "url": "https://files.local.test/not-resume.txt", "alt_text": "Not a résumé"},
     )
     assert non_pdf.status_code == 201
 
@@ -680,6 +725,7 @@ def test_media_upload_validation_and_storage(client: TestClient, monkeypatch):
         "/api/admin/media/upload",
         headers=headers,
         files={"file": ("fake.png", b"not an image", "image/png")},
+        data={"alt_text": "Invalid image"},
     )
     assert rejected.status_code == 415
 
@@ -688,6 +734,7 @@ def test_media_upload_validation_and_storage(client: TestClient, monkeypatch):
         "/api/admin/media/upload",
         headers=headers,
         files={"file": ("large.png", b"\x89PNG\r\n\x1a\nX", "image/png")},
+        data={"alt_text": "Large image"},
     )
     assert oversized.status_code == 413
 
@@ -700,8 +747,19 @@ def test_media_upload_validation_and_storage(client: TestClient, monkeypatch):
         "/api/admin/media/upload",
         headers=headers,
         files={"file": ("valid.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        data={"alt_text": "Valid image"},
     )
     assert storage_failure.status_code == 502
+
+
+def test_new_registered_media_requires_nonempty_alt_text(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    endpoint = "/api/admin/media/"
+    assert client.post(endpoint, headers=headers, json={"filename": "image.png", "url": "https://cdn.test/image.png"}).status_code == 422
+    assert client.post(endpoint, headers=headers, json={"filename": "image.png", "url": "https://cdn.test/image.png", "alt_text": "   "}).status_code == 422
+    created = client.post(endpoint, headers=headers, json={"filename": "image.png", "url": "https://cdn.test/image.png", "alt_text": "Portfolio portrait"})
+    assert created.status_code == 201
+    assert created.json()["alt_text"] == "Portfolio portrait"
 
 
 def test_media_in_use_cannot_be_deleted(client: TestClient):

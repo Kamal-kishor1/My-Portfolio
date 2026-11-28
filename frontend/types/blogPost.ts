@@ -7,6 +7,12 @@ export interface BlogPostSummary {
   id: number;
   title: string;
   slug: string;
+  summary: string | null;
+  tags: string[];
+  reading_time_minutes: number;
+  cover_image_url: string | null;
+  cover_image_alt_text: string | null;
+  published_at: string | null;
   published: boolean;
   created_at: string;
   updated_at: string;
@@ -21,6 +27,7 @@ export interface BlogPostInput {
   title: string;
   slug: string;
   content: string;
+  summary: string | null;
   cover_image_id: number | null;
   published: boolean;
 }
@@ -29,6 +36,7 @@ export const EMPTY_POST_INPUT: BlogPostInput = {
   title: "",
   slug: "",
   content: "",
+  summary: "",
   cover_image_id: null,
   published: false,
 };

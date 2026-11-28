@@ -32,6 +32,7 @@ export function BlogPostForm({
           title: post.title,
           slug: post.slug,
           content: post.content,
+          summary: post.summary ?? "",
           cover_image_id: post.cover_image_id,
           published: post.published,
         }
@@ -50,6 +51,7 @@ export function BlogPostForm({
             title: post.title,
             slug: post.slug,
             content: post.content,
+            summary: post.summary ?? "",
             cover_image_id: post.cover_image_id,
             published: post.published,
           }
@@ -140,14 +142,18 @@ export function BlogPostForm({
 
       <div className="flex flex-1 overflow-hidden">
         {(view === "edit" || view === "split") && (
+          <div className={`flex h-full min-h-0 flex-col ${view === "split" ? "w-1/2 border-r border-[var(--admin-border)]" : "w-full"}`}>
+          <label className="border-b border-[var(--admin-border)] px-6 py-3">
+            <span className="mb-1 block font-mono text-[10px] tracking-[0.1em] text-[var(--admin-text-muted)]">SUMMARY (OPTIONAL, MAX 320 CHARACTERS)</span>
+            <textarea value={input.summary ?? ""} maxLength={320} onChange={(e) => set("summary", e.target.value || null)} rows={2} className="w-full resize-y bg-transparent font-sans text-sm text-[var(--admin-text)] outline-none placeholder:text-[var(--admin-text-faint)]" placeholder="Short excerpt for the writing list…" />
+          </label>
           <textarea
             value={input.content}
             onChange={(e) => set("content", e.target.value)}
             placeholder="Write in markdown…"
-            className={`h-full resize-none overflow-y-auto bg-[var(--admin-bg)] p-6 font-mono text-sm leading-relaxed text-[var(--admin-text)] outline-none placeholder:text-[var(--admin-text-faint)] ${
-              view === "split" ? "w-1/2 border-r border-[var(--admin-border)]" : "w-full"
-            }`}
+            className="min-h-0 flex-1 resize-none overflow-y-auto bg-[var(--admin-bg)] p-6 font-mono text-sm leading-relaxed text-[var(--admin-text)] outline-none placeholder:text-[var(--admin-text-faint)]"
           />
+          </div>
         )}
         {(view === "preview" || view === "split") && (
           <div className={`h-full overflow-y-auto p-6 ${view === "split" ? "w-1/2" : "w-full"}`}>

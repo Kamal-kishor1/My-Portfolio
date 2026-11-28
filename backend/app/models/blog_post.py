@@ -12,8 +12,10 @@ class BlogPost(Base):
     title = Column(String, nullable=False)
     slug = Column(String, unique=True, nullable=False, index=True)
     content = Column(Text, nullable=False)
+    summary = Column(String(320), nullable=True)
     cover_image_id = Column(Integer, ForeignKey("media.id"), nullable=True)
     published = Column(Boolean, default=False, nullable=False)
+    published_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -26,4 +28,8 @@ class BlogPost(Base):
             if self.cover_image
             else None
         )
+
+    @property
+    def cover_image_alt_text(self) -> str | None:
+        return self.cover_image.alt_text if self.cover_image else None
 

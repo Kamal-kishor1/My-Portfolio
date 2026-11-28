@@ -21,13 +21,20 @@ export type BlogPostListItem = {
   id: number;
   title: string;
   slug: string;
+  summary: string | null;
+  tags: string[];
+  reading_time_minutes: number;
   cover_image_url: string | null;
+  cover_image_alt_text: string | null;
+  published_at: string | null;
   published: boolean;
   created_at: string;
+  updated_at: string;
 };
 
 export type BlogPost = BlogPostListItem & {
   content: string;
+  cover_image_id: number | null;
   updated_at: string;
 };
 

@@ -72,7 +72,7 @@ def create_media(
 @router.post("/upload", response_model=MediaOut, status_code=status.HTTP_201_CREATED)
 def upload_media(
     file: UploadFile = File(...),
-    alt_text: str | None = Form(default=None, max_length=500),
+    alt_text: str = Form(min_length=1, max_length=500),
     db: Session = Depends(get_db),
     current_user: User = Depends(_require_editor),
 ):
@@ -94,6 +94,10 @@ def upload_media(
     extension, signature_check = file_type
     if not signature_check(body):
         raise HTTPException(status_code=415, detail="File content does not match its declared type")
+
+    alt_text = alt_text.strip()
+    if not alt_text:
+        raise HTTPException(status_code=422, detail="Alt text is required for new media.")
 
     storage_key = f"portfolio/{uuid.uuid4().hex}{extension}"
     try:

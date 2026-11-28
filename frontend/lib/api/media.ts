@@ -7,7 +7,7 @@ const BASE = `${API_PREFIX}/admin/media`;
 export interface RegisterMediaInput {
   filename: string;
   url: string;
-  alt_text: string | null;
+  alt_text: string;
 }
 
 export async function listMedia(): Promise<MediaItem[]> {
@@ -28,7 +28,7 @@ export async function registerMedia(input: RegisterMediaInput): Promise<MediaIte
 export async function uploadMedia(file: File, altText: string): Promise<MediaItem> {
   const form = new FormData();
   form.append("file", file);
-  if (altText.trim()) form.append("alt_text", altText.trim());
+  form.append("alt_text", altText.trim());
   const res = await apiFetch(`${BASE}/upload`, { method: "POST", body: form });
   if (!res.ok) throw new Error(`Failed to upload ${file.name} (${res.status})`);
   return res.json();
