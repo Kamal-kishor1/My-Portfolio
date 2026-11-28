@@ -44,7 +44,13 @@ export default function BlogPostPage() {
   const wordCount = stripMarkdown(parsed.body).split(/\s+/).filter(Boolean).length;
   const toc = wordCount >= 2000 ? headings(body) : [];
   return <>
-    <PageMeta title={`${post.title} — Kamal Kishor`} description={description} datePublished={post.published_at} />
+    <PageMeta
+      title={`${post.title} — Kamal Kishor`}
+      description={description}
+      datePublished={post.published_at}
+      ogImageUrl={post.cover_image_url}
+      ogImageAlt={post.cover_image_alt_text}
+    />
     <div className="mx-auto max-w-5xl px-6 py-12 sm:py-16">
       <div className="mb-8"><Link to="/blog" className="font-mono text-sm text-[var(--color-accent)] hover:underline">← Back to writing</Link></div>
       <header className="mb-10 max-w-[720px]">

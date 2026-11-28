@@ -29,7 +29,7 @@ export default function ProjectDetail() {
   const measured = project.metrics?.length ? project.metrics : [];
 
   return <>
-    <PageMeta title={`${project.title} — Kamal Kishor`} description={description} />
+    <PageMeta title={`${project.title} — Kamal Kishor`} description={description} ogImageUrl={project.cover_image_url} ogImageAlt={project.title} />
     <main className="mx-auto max-w-5xl px-6 py-12 sm:py-16">
       <Link to="/projects" className="mb-8 inline-block font-mono text-sm text-[var(--color-accent)] hover:underline">← Back to projects</Link>
       <header className="mb-10 max-w-3xl">
