@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy.orm import Session
+from botocore.exceptions import ClientError
 
 from app.core.database import get_db
 from app.models.resume_entry import ResumeEntry
 from app.models.media import Media
 from app.models.site_setting import SiteSetting
 from app.schemas.resume_entry import ResumeEntryOut
-from app.services.object_storage import presigned_download_url
+from app.services.object_storage import head_object, presigned_download_url, stream_object
 
 router = APIRouter(prefix="/api/resume", tags=["public:resume"])
 
@@ -39,7 +40,55 @@ def download_resume(db: Session = Depends(get_db)):
 
 @router.get("/preview", include_in_schema=True)
 def preview_resume(db: Session = Depends(get_db)):
-    """Redirect to a short-lived inline PDF URL for the public résumé preview."""
+    """Stream the PDF through the API, avoiding browser-side signed storage URLs."""
+    media = _resume_pdf(db)
+    try:
+        obj = stream_object(media.storage_key)
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code")
+        if code in {"NoSuchKey", "NotFound", "404"}:
+            raise HTTPException(status_code=404, detail="Résumé PDF is not available") from exc
+        raise HTTPException(status_code=503, detail="Résumé preview is unavailable") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Résumé preview is unavailable") from exc
+
+    body = obj["Body"]
+
+    def chunks():
+        try:
+            while chunk := body.read(64 * 1024):
+                yield chunk
+        finally:
+            body.close()
+
+    headers = {
+        "Content-Disposition": 'inline; filename="Kamal_Kishor_Resume.pdf"',
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if obj.get("ETag"):
+        headers["ETag"] = obj["ETag"]
+    if obj.get("ContentLength") is not None:
+        headers["Content-Length"] = str(obj["ContentLength"])
+    return StreamingResponse(chunks(), media_type="application/pdf", headers=headers)
+
+
+@router.head("/preview", include_in_schema=False)
+def check_resume_preview(db: Session = Depends(get_db)):
+    media = _resume_pdf(db)
+    try:
+        result = head_object(media.storage_key)
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code")
+        if code in {"NoSuchKey", "NotFound", "404"}:
+            raise HTTPException(status_code=404, detail="Résumé PDF is not available") from exc
+        raise HTTPException(status_code=503, detail="Résumé preview is unavailable") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Résumé preview is unavailable") from exc
+    return Response(status_code=200, headers={"Content-Type": "application/pdf", "Content-Length": str(result.get("ContentLength", 0))})
+
+
+def _resume_pdf(db: Session) -> Media:
     setting = db.query(SiteSetting).filter(SiteSetting.key == "resume_pdf").first()
     media = (
         db.query(Media)
@@ -50,6 +99,4 @@ def preview_resume(db: Session = Depends(get_db)):
     )
     if not media or not media.storage_key:
         raise HTTPException(status_code=404, detail="Résumé PDF is not available")
-
-    url = presigned_download_url(media.storage_key, filename="Kamal_Kishor_Resume.pdf", inline=True)
-    return RedirectResponse(url=url, status_code=302)
+    return media

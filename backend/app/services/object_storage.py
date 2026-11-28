@@ -39,6 +39,14 @@ def delete_object(key: str) -> None:
     _client().delete_object(Bucket=settings.neon_storage_bucket, Key=key)
 
 
+def head_object(key: str) -> dict:
+    return _client().head_object(Bucket=settings.neon_storage_bucket, Key=key)
+
+
+def stream_object(key: str):
+    return _client().get_object(Bucket=settings.neon_storage_bucket, Key=key)
+
+
 def presigned_download_url(key: str, filename: str | None = None, inline: bool = False) -> str:
     params = {"Bucket": settings.neon_storage_bucket, "Key": key}
     if filename:

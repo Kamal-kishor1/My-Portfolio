@@ -703,6 +703,9 @@ def test_admin_site_settings_and_resume_media_delete_safety(client: TestClient, 
     assert client.get("/api/site-settings").json()["contact_email"] == "kamalpandey12345coc@gmail.com"
 
     signed_urls = []
+    from io import BytesIO
+    monkeypatch.setattr("app.routers.public.resume.stream_object", lambda key: {"Body": BytesIO(b"%PDF-test"), "ContentLength": 9, "ETag": '"pdf-etag"'})
+    monkeypatch.setattr("app.routers.public.resume.head_object", lambda key: {"ContentLength": 9})
 
     def fake_presigned_download_url(key: str, filename: str | None = None, inline: bool = False) -> str:
         signed_urls.append((key, filename, inline))
@@ -713,14 +716,28 @@ def test_admin_site_settings_and_resume_media_delete_safety(client: TestClient, 
     assert download.status_code == 302
     assert download.headers["location"] == "https://storage.example/signed-resume"
     assert signed_urls == [("portfolio/resume.pdf", "Kamal_Kishor_Resume.pdf", False)]
-    preview = client.get("/api/resume/preview", follow_redirects=False)
-    assert preview.status_code == 302
-    assert preview.headers["location"] == "https://storage.example/signed-resume"
-    assert signed_urls[-1] == ("portfolio/resume.pdf", "Kamal_Kishor_Resume.pdf", True)
+    preview = client.get("/api/resume/preview", headers={"Origin": "http://localhost:3001"})
+    assert preview.status_code == 200
+    assert preview.content == b"%PDF-test"
+    assert preview.headers["content-type"] == "application/pdf"
+    assert preview.headers["content-disposition"].startswith("inline;")
+    assert preview.headers["etag"] == '"pdf-etag"'
+    assert "X-Frame-Options" not in preview.headers
+    assert "http://localhost:3001" in preview.headers["content-security-policy"]
+    assert preview.headers["access-control-allow-origin"] == "http://localhost:3001"
+    assert client.get("/health").headers["x-frame-options"] == "DENY"
+    assert client.head("/api/resume/preview").status_code == 200
+
+    from botocore.exceptions import ClientError
+    monkeypatch.setattr("app.routers.public.resume.stream_object", lambda key: (_ for _ in ()).throw(ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")))
+    assert client.get("/api/resume/preview").status_code == 404
+    monkeypatch.setattr("app.routers.public.resume.stream_object", lambda key: (_ for _ in ()).throw(RuntimeError("storage down")))
+    assert client.get("/api/resume/preview").status_code == 503
 
     assert client.delete(f"/api/admin/media/{media_id}", headers=headers).status_code == 204
     assert client.get("/api/site-settings").json()["resume_available"] is False
     assert client.get("/api/resume/download").status_code == 404
+    assert client.get("/api/resume/preview").status_code == 404
 
 
 def test_resume_pdf_upload_select_download_clear_delete_and_validation(client: TestClient, monkeypatch):
@@ -819,10 +836,15 @@ def test_resume_pdf_upload_select_download_clear_delete_and_validation(client: T
     assert "Kamal_Kishor_Resume.pdf" in download.headers["location"]
     assert signed_parameters[-1][0] == "get_object"
     assert signed_parameters[-1][1]["ResponseContentDisposition"] == 'attachment; filename="Kamal_Kishor_Resume.pdf"'
+    from io import BytesIO
+    monkeypatch.setattr("app.routers.public.resume.stream_object", lambda key: {"Body": BytesIO(pdf_body), "ContentLength": len(pdf_body)})
+    monkeypatch.setattr("app.routers.public.resume.head_object", lambda key: {"ContentLength": len(pdf_body)})
     preview = client.get("/api/resume/preview", follow_redirects=False)
-    assert preview.status_code == 302
-    assert "Kamal_Kishor_Resume.pdf" in preview.headers["location"]
-    assert signed_parameters[-1][1]["ResponseContentDisposition"] == 'inline; filename="Kamal_Kishor_Resume.pdf"'
+    assert preview.status_code == 200
+    assert preview.content == pdf_body
+    assert preview.headers["content-type"] == "application/pdf"
+    assert preview.headers["content-disposition"].startswith("inline;")
+    assert signed_parameters[-1][1]["ResponseContentDisposition"] == 'attachment; filename="Kamal_Kishor_Resume.pdf"'
 
     cleared = client.put(
         "/api/admin/site-settings/",

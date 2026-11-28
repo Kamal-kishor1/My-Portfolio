@@ -75,7 +75,13 @@ async def request_logging(request: Request, call_next):
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
+    if request.url.path == "/api/resume/preview":
+        if "X-Frame-Options" in response.headers:
+            del response.headers["X-Frame-Options"]
+        origins = " ".join(settings.cors_origin_list)
+        response.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {origins}"
+    else:
+        response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     if settings.environment.lower() in {"production", "prod"}:
