@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
@@ -13,9 +13,10 @@ router = APIRouter(prefix="/api/resume", tags=["public:resume"])
 
 
 @router.get("/", response_model=list[ResumeEntryOut])
-def get_resume(db: Session = Depends(get_db)):
+def get_resume(response: Response, db: Session = Depends(get_db)):
     """Public: resume has no draft/published distinction - it's all public by nature."""
-    return db.query(ResumeEntry).order_by(ResumeEntry.sort_order).all()
+    response.headers["Cache-Control"] = "no-store"
+    return db.query(ResumeEntry).order_by(ResumeEntry.sort_order, ResumeEntry.id).all()
 
 
 @router.get("/download", include_in_schema=True)

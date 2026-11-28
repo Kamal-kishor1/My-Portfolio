@@ -37,3 +37,8 @@ export async function deleteResumeEntry(id: number): Promise<void> {
   const res = await apiFetch(`${BASE}/${id}`, { method: "DELETE" });
   if (!res.ok) throw new Error(`Failed to delete entry (${res.status})`);
 }
+
+export async function reorderResumeEntries(type: "experience" | "education" | "skill", ids: number[]): Promise<void> {
+  const res = await apiFetch(`${BASE}/reorder`, { method: "POST", body: JSON.stringify({ item_type: type, ids }) });
+  if (!res.ok) throw new Error(`Failed to save ${type} order (${res.status})`);
+}

@@ -20,7 +20,7 @@ export default function Home() {
       setResumeAvailable(settings.resume_available);
     }).catch(() => undefined);
   }, []);
-  const featured = projects.slice(0, 3);
+  const featured = projects.filter((project) => project.featured).slice(0, 3);
   const latestPost = posts[0];
 
   return <>
@@ -56,7 +56,7 @@ export default function Home() {
       </section>
       <section className="border-b border-[var(--color-border)] py-20">
         <div className="mb-8 flex items-baseline justify-between"><h2 className="font-mono text-sm uppercase tracking-widest text-[var(--color-text-muted)]">Selected work</h2><Link to="/projects" className="font-mono text-sm text-[var(--color-accent)] hover:underline">View all &rarr;</Link></div>
-        {featured.length > 0 ? <div className="space-y-6"><ProjectCard project={featured[0]} featured/>{featured.length > 1 && <div className="grid gap-6 sm:grid-cols-2">{featured.slice(1).map(project => <ProjectCard key={project.id} project={project}/>)}</div>}</div> : <p className="font-mono text-sm text-[var(--color-text-muted)]">no published projects yet — check back soon.</p>}
+        {featured.length > 0 ? <div className="space-y-6"><ProjectCard project={featured[0]} featured/>{featured.length > 1 && <div className={`grid gap-6 ${featured.length > 2 ? "sm:grid-cols-2" : "grid-cols-1"}`}>{featured.slice(1).map(project => <ProjectCard key={project.id} project={project}/>)}</div>}</div> : <p className="font-mono text-sm text-[var(--color-text-muted)]">no published projects yet — check back soon.</p>}
       </section>
       {latestPost && <section className="py-20"><h2 className="mb-8 font-mono text-sm uppercase tracking-widest text-[var(--color-text-muted)]">Notes &amp; engineering</h2><Link to={`/blog/${latestPost.slug}`} className="group block rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-6 transition-colors hover:border-[var(--color-accent)]"><p className="mb-2 font-mono text-xs text-[var(--color-amber)]">{new Date(latestPost.created_at).toISOString().slice(0, 10)}</p><h3 className="text-lg font-medium transition-colors group-hover:text-[var(--color-accent)]">{latestPost.title}</h3></Link></section>}
     </div>

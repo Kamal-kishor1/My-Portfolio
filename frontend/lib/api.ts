@@ -1,21 +1,10 @@
 import { apiFetch as requestApi } from "./api/client";
+import type { Project, ProjectDetail } from "@/types/project";
+import type { SkillCategory } from "@/types/skill";
+
+export type { Project, ProjectDetail } from "@/types/project";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
-
-export type Project = {
-  id: number;
-  title: string;
-  slug: string;
-  summary: string | null;
-  description: string | null;
-  tech_stack: string[] | null;
-  repo_url: string | null;
-  live_url: string | null;
-  cover_image_url: string | null;
-  featured: boolean;
-  published: boolean;
-  created_at: string;
-};
 
 export type BlogPostListItem = {
   id: number;
@@ -35,7 +24,9 @@ export type BlogPostListItem = {
 export type BlogPost = BlogPostListItem & {
   content: string;
   cover_image_id: number | null;
-  updated_at: string;
+  project_id: number | null;
+  slug_locked: boolean;
+  related_project: { title: string; slug: string } | null;
 };
 
 export type ResumeEntry = {
@@ -72,6 +63,14 @@ async function apiFetch<T>(path: string, revalidateSeconds = 60): Promise<T> {
 
 export function getProjects(): Promise<Project[]> {
   return apiFetch<Project[]>("/api/projects/");
+}
+
+export function getProject(slug: string): Promise<ProjectDetail> {
+  return apiFetch<ProjectDetail>(`/api/projects/${encodeURIComponent(slug)}`);
+}
+
+export function getSkills(): Promise<SkillCategory[]> {
+  return apiFetch<SkillCategory[]>("/api/skills/");
 }
 
 export function getBlogPosts(): Promise<BlogPostListItem[]> {

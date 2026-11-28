@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { ProjectsTab } from "./projects/ProjectsTab";
 import { BlogTab } from "./blog/BlogTab";
 import { ResumeTab } from "./resume/ResumeTab";
+import { SkillsTab } from "./SkillsTab";
 import { MediaTab } from "./media/MediaTab";
 import { MessagesTab } from "./messages/MessagesTab";
 import { SeoMetaTab } from "./seo/SeoMetaTab";
@@ -32,7 +33,7 @@ const TAB_CONTENT: Partial<Record<TabId, React.ComponentType>> = {
   blog: BlogTab,
   resume: ResumeTab,
   timeline: () => <ResumeTab entryTypes={["experience"]} title="EXPERIENCE TIMELINE" />,
-  skills: () => <ResumeTab entryTypes={["skill"]} title="SKILLS" />,
+  skills: SkillsTab,
   profile: HomepagePhotoTab,
   media: MediaTab,
   messages: MessagesTab,

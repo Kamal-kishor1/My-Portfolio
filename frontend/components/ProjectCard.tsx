@@ -1,4 +1,5 @@
 import type { Project } from "@/lib/api";
+import { Link } from "react-router-dom";
 
 /**
  * cover_image_url is now resolved server-side (backend joins Media.url via
@@ -65,7 +66,7 @@ export default function ProjectCard({
               featured ? "text-xl sm:text-2xl" : "text-lg",
             ].join(" ")}
           >
-            {project.title}
+            <Link to={`/projects/${project.slug}`} className="focus-visible:underline">{project.title}</Link>
           </h3>
           {project.summary && (
             <p
@@ -78,6 +79,8 @@ export default function ProjectCard({
             </p>
           )}
         </div>
+
+        {project.description && <p className="text-sm leading-relaxed text-[var(--color-text-muted)]">{project.description}</p>}
 
         {project.tech_stack && project.tech_stack.length > 0 && (
           <div className="mt-auto flex flex-wrap gap-2">
@@ -113,6 +116,8 @@ export default function ProjectCard({
               live &rarr;
             </a>
           )}
+          {project.demo_url && <a href={project.demo_url} target="_blank" rel="noopener noreferrer" className="text-[var(--color-accent)] hover:underline">demo &rarr;</a>}
+          {project.deployment_url && <a href={project.deployment_url} target="_blank" rel="noopener noreferrer" className="text-[var(--color-accent)] hover:underline">deployment &rarr;</a>}
         </div>
       </div>
     </article>

@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import type { BlogPost, BlogPostInput, BlogPostSummary } from "@/types/blogPost";
-import { createPost, deletePost, getPost, listPosts, updatePost } from "@/lib/api/blogPosts";
+import { createPost, deletePost, getPost, listPosts, reorderPosts, updatePost } from "@/lib/api/blogPosts";
 import { BlogPostForm } from "./BlogPostForm";
 import { Skeleton } from "../Skeleton";
+import { ReorderHandle } from "../ReorderHandle";
+import { ConfirmDialog } from "../ConfirmDialog";
 
 type FormState = { mode: "closed" } | { mode: "create" } | { mode: "edit"; post: BlogPost };
 
@@ -14,16 +16,15 @@ export function BlogTab() {
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
   const [loadingEdit, setLoadingEdit] = useState<number | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<BlogPostSummary | null>(null);
+  const [announcement, setAnnouncement] = useState("");
 
   async function refresh() {
     setLoading(true);
     setError(null);
     try {
       const data = await listPosts();
-      setPosts(
-        data.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-      );
+      setPosts(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load posts.");
     } finally {
@@ -37,9 +38,7 @@ export function BlogTab() {
       try {
         const data = await listPosts();
         if (cancelled) return;
-        setPosts(
-          data.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-        );
+        setPosts(data);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load posts.");
       } finally {
@@ -81,11 +80,30 @@ export function BlogTab() {
   async function handleDelete(id: number) {
     try {
       await deletePost(id);
-      setConfirmingDelete(null);
+      setDeleteTarget(null);
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete post.");
     }
+  }
+
+  async function movePost(from: number, to: number) {
+    if (to < 0 || to >= posts.length || from === to) return;
+    const previous = posts;
+    const ordered = [...posts];
+    const [moved] = ordered.splice(from, 1);
+    ordered.splice(to, 0, moved);
+    setPosts(ordered);
+    setAnnouncement(`Moved ${moved.title} to position ${to + 1} of ${ordered.length}.`);
+    try { await reorderPosts(ordered.map((post) => post.id)); }
+    catch (err) { setPosts(previous); setError(err instanceof Error ? err.message : "Could not save blog order."); }
+  }
+
+  async function toggleVisibility(post: BlogPostSummary) {
+    const previous = posts;
+    setPosts(posts.map((item) => item.id === post.id ? { ...item, published: !item.published } : item));
+    try { await updatePost(post.id, { published: !post.published }); }
+    catch (err) { setPosts(previous); setError(err instanceof Error ? err.message : "Could not change post visibility."); }
   }
 
   return (
@@ -111,6 +129,7 @@ export function BlogTab() {
           <table className="w-full font-mono text-xs">
             <thead>
               <tr className="border-b border-[var(--admin-border)] text-left text-[var(--admin-text-muted)]">
+                <Th>ORDER</Th>
                 <Th>TITLE</Th>
                 <Th>STATUS</Th>
                 <Th>UPDATED</Th>
@@ -120,6 +139,7 @@ export function BlogTab() {
             <tbody>
               {[...Array(5)].map((_, i) => (
                 <tr key={i} className="border-b border-[var(--admin-border)] last:border-0">
+                  <td className="px-4 py-3"><Skeleton className="h-4 w-14" /></td>
                   <td className="px-4 py-3"><Skeleton className="h-4 w-48" /></td>
                   <td className="px-4 py-3"><Skeleton className="h-4 w-20" /></td>
                   <td className="px-4 py-3"><Skeleton className="h-4 w-24" /></td>
@@ -139,6 +159,7 @@ export function BlogTab() {
           <table className="w-full font-mono text-xs">
             <thead>
               <tr className="border-b border-[var(--admin-border)] text-left text-[var(--admin-text-muted)]">
+                <Th>ORDER</Th>
                 <Th>TITLE</Th>
                 <Th>STATUS</Th>
                 <Th>UPDATED</Th>
@@ -146,8 +167,9 @@ export function BlogTab() {
               </tr>
             </thead>
             <tbody>
-              {posts.map((p) => (
+              {posts.map((p, index) => (
                 <tr key={p.id} className="border-b border-[var(--admin-border)] last:border-0">
+                  <td className="px-4 py-3"><ReorderHandle label={p.title} groupId="blog" index={index} count={posts.length} onMove={(from, to) => void movePost(from, to)} /></td>
                   <td className="px-4 py-3 text-[var(--admin-text)]">{p.title}</td>
                   <td className="px-4 py-3">
                     <span className={p.published ? "text-[var(--admin-accent)]" : "text-[var(--admin-text-muted)]"}>
@@ -158,6 +180,7 @@ export function BlogTab() {
                     {new Date(p.updated_at).toLocaleDateString()}
                   </td>
                   <td className="px-4 py-3 text-right">
+                    <button onClick={() => void toggleVisibility(p)} className="mr-3 text-[var(--admin-text-muted)] hover:text-[var(--admin-accent)]">{p.published ? "HIDE" : "SHOW"}</button>
                     <button
                       onClick={() => openEdit(p)}
                       disabled={loadingEdit === p.id}
@@ -165,19 +188,7 @@ export function BlogTab() {
                     >
                       {loadingEdit === p.id ? "LOADING…" : "EDIT"}
                     </button>
-                    {confirmingDelete === p.id ? (
-                      <button onClick={() => handleDelete(p.id)} className="text-[var(--admin-danger)]">
-                        CONFIRM?
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => setConfirmingDelete(p.id)}
-                        onBlur={() => setConfirmingDelete(null)}
-                        className="text-[var(--admin-text-muted)] hover:text-[var(--admin-danger)]"
-                      >
-                        DELETE
-                      </button>
-                    )}
+                    <button onClick={() => setDeleteTarget(p)} className="text-[var(--admin-danger)]">DELETE</button>
                   </td>
                 </tr>
               ))}
@@ -193,6 +204,8 @@ export function BlogTab() {
           onCancel={() => setForm({ mode: "closed" })}
         />
       )}
+      <p className="sr-only" aria-live="polite">{announcement}</p>
+      {deleteTarget && <ConfirmDialog title="Delete blog post?" message={`This permanently deletes “${deleteTarget.title}”. This cannot be undone.`} onConfirm={() => void handleDelete(deleteTarget.id)} onCancel={() => setDeleteTarget(null)} />}
     </div>
   );
 }

@@ -37,3 +37,8 @@ export async function deleteProject(id: number): Promise<void> {
   const res = await apiFetch(`${BASE}/${id}`, { method: "DELETE" });
   if (!res.ok) throw new Error(`Failed to delete project (${res.status})`);
 }
+
+export async function reorderProjects(ids: number[]): Promise<void> {
+  const res = await apiFetch(`${BASE}/reorder`, { method: "POST", body: JSON.stringify({ ids }) });
+  if (!res.ok) throw new Error(`Failed to save project order (${res.status})`);
+}

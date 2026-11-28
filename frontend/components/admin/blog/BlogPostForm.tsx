@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { BlogPost, BlogPostInput } from "@/types/blogPost";
 import { EMPTY_POST_INPUT } from "@/types/blogPost";
+import type { Project } from "@/types/project";
+import { listProjects } from "@/lib/api/projects";
 
 function slugify(title: string): string {
   return title
@@ -35,6 +37,7 @@ export function BlogPostForm({
           summary: post.summary ?? "",
           cover_image_id: post.cover_image_id,
           published: post.published,
+          project_id: post.project_id,
         }
       : EMPTY_POST_INPUT
   );
@@ -42,6 +45,11 @@ export function BlogPostForm({
   const [view, setView] = useState<ViewMode>("split");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectSelection, setProjectSelection] = useState("");
+  const [projectSelectionInvalid, setProjectSelectionInvalid] = useState(false);
+
+  useEffect(() => { listProjects().then(setProjects).catch(() => setProjects([])); }, []);
 
   if (post !== prevPost) {
     setPrevPost(post);
@@ -54,11 +62,17 @@ export function BlogPostForm({
             summary: post.summary ?? "",
             cover_image_id: post.cover_image_id,
             published: post.published,
+            project_id: post.project_id,
           }
         : EMPTY_POST_INPUT
     );
     setSlugTouched(Boolean(post));
   }
+
+  useEffect(() => {
+    const linked = projects.find((project) => project.id === input.project_id);
+    setProjectSelection(linked ? `${linked.title} — ${linked.slug}${linked.published ? "" : " (hidden)"}` : "");
+  }, [projects, input.project_id]);
 
   function set<K extends keyof BlogPostInput>(key: K, value: BlogPostInput[K]) {
     setInput((prev) => ({ ...prev, [key]: value }));
@@ -71,6 +85,10 @@ export function BlogPostForm({
 
   async function handleSubmit(published?: boolean) {
     setError(null);
+    if (projectSelectionInvalid) {
+      setError("Choose an existing project or clear the project field.");
+      return;
+    }
     setSaving(true);
     try {
       await onSave(published === undefined ? input : { ...input, published });
@@ -97,12 +115,30 @@ export function BlogPostForm({
               <MiniField label="SLUG">
                 <input
                   value={input.slug}
+                  readOnly={Boolean(post?.slug_locked)}
                   onChange={(e) => {
                     setSlugTouched(true);
                     set("slug", e.target.value);
                   }}
-                  className="w-40 bg-transparent text-[var(--admin-text)] outline-none"
+                  className="w-40 bg-transparent text-[var(--admin-text)] outline-none read-only:opacity-60"
                 />
+              </MiniField>
+              <MiniField label="ABOUT PROJECT (OPTIONAL)">
+                <input
+                  list="blog-project-options"
+                  value={projectSelection}
+                  placeholder="None"
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setProjectSelection(value);
+                    if (!value.trim()) { setProjectSelectionInvalid(false); set("project_id", null); return; }
+                    const found = projects.find((project) => `${project.title} — ${project.slug}${project.published ? "" : " (hidden)"}` === value);
+                    setProjectSelectionInvalid(!found);
+                    if (found) set("project_id", found.id);
+                  }}
+                  className="w-64 bg-transparent text-[var(--admin-text)] outline-none"
+                />
+                <datalist id="blog-project-options"><option value="">None</option>{projects.map((project) => <option key={project.id} value={`${project.title} — ${project.slug}${project.published ? "" : " (hidden)"}`} />)}</datalist>
               </MiniField>
               <MiniField label="COVER IMAGE ID">
                 <input

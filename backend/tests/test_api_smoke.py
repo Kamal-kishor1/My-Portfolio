@@ -14,6 +14,7 @@ from app.main import app
 from app.models.user import User
 from app.models.media import Media
 from app.models.project import Project
+from app.models.blog_post import BlogPost
 from app.models.site_setting import SiteSetting
 from app.models.contact_message import ContactMessage
 from app.services.auth_service import issue_token_pair, rotate_refresh_token
@@ -210,6 +211,147 @@ def test_admin_login_refresh_and_project_crud(client: TestClient):
     editor_headers = {"Authorization": f"Bearer {editor_login.json()['access_token']}"}
     assert client.get("/api/admin/audit-logs/", headers=editor_headers).status_code == 403
     assert client.post("/api/admin/auth/logout").status_code == 200
+
+
+def test_project_post_relations_cover_visibility_and_delete(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    project_response = client.post(
+        "/api/admin/projects/",
+        headers=headers,
+        json={"title": "Related project", "slug": "related-project", "published": True},
+    )
+    empty_project_response = client.post(
+        "/api/admin/projects/",
+        headers=headers,
+        json={"title": "No posts project", "slug": "no-posts-project", "published": True},
+    )
+    hidden_project_response = client.post(
+        "/api/admin/projects/",
+        headers=headers,
+        json={"title": "Hidden project", "slug": "hidden-project", "published": False},
+    )
+    assert project_response.status_code == empty_project_response.status_code == hidden_project_response.status_code == 201
+    project_id = project_response.json()["id"]
+    hidden_project_id = hidden_project_response.json()["id"]
+
+    post_ids = {}
+    for title, slug, project_ref, published in (
+        ("First related post", "first-related-post", project_id, True),
+        ("Second related post", "second-related-post", project_id, True),
+        ("Draft related post", "draft-related-post", project_id, False),
+        ("Post to hidden project", "post-to-hidden-project", hidden_project_id, True),
+        ("Unlinked post", "unlinked-post", None, True),
+    ):
+        response = client.post(
+            "/api/admin/blog-posts/",
+            headers=headers,
+            json={"title": title, "slug": slug, "content": "Body", "published": published, "project_id": project_ref},
+        )
+        assert response.status_code == 201
+        post_ids[slug] = response.json()["id"]
+
+    detail = client.get("/api/projects/related-project")
+    assert detail.status_code == 200
+    assert [post["slug"] for post in detail.json()["related_posts"]] == ["second-related-post", "first-related-post"]
+    assert client.get("/api/projects/no-posts-project").json()["related_posts"] == []
+    assert client.get("/api/projects/hidden-project").status_code == 404
+
+    hidden_project_post = client.get("/api/blog-posts/post-to-hidden-project")
+    assert hidden_project_post.status_code == 200
+    assert hidden_project_post.json()["project_id"] is None
+    assert hidden_project_post.json()["related_project"] is None
+    assert client.get("/api/blog-posts/unlinked-post").json()["related_project"] is None
+
+    deleted = client.delete(f"/api/admin/projects/{project_id}", headers=headers)
+    assert deleted.status_code == 204
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        surviving_posts = db.query(BlogPost).filter(BlogPost.id.in_(post_ids.values())).all()
+        assert len(surviving_posts) == len(post_ids)
+        assert all(post.project_id is None for post in surviving_posts if post.id in {post_ids[slug] for slug in ("first-related-post", "second-related-post", "draft-related-post")})
+        assert all(post.project_id == hidden_project_id for post in surviving_posts if post.id == post_ids["post-to-hidden-project"])
+        assert next(post for post in surviving_posts if post.id == post_ids["unlinked-post"]).project_id is None
+
+
+def test_skill_reorder_moves_items_and_categories_atomically(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    first = client.post(
+        "/api/admin/resume-entries/",
+        headers=headers,
+        json={"type": "skill", "title": "Languages", "description": "Python · C"},
+    )
+    second = client.post(
+        "/api/admin/resume-entries/",
+        headers=headers,
+        json={"type": "skill", "title": "Backend", "description": "FastAPI"},
+    )
+    assert first.status_code == second.status_code == 201
+    first_id, second_id = first.json()["id"], second.json()["id"]
+    categories = {category["id"]: category for category in client.get("/api/admin/skills/", headers=headers).json()}
+    python_id, c_id = [item["id"] for item in categories[first_id]["skills"]]
+    fastapi_id = categories[second_id]["skills"][0]["id"]
+
+    reordered = client.post(
+        "/api/admin/skills/reorder",
+        headers=headers,
+        json={
+            "category_ids": [second_id, first_id],
+            "categories": [
+                {"category_id": second_id, "skill_ids": [fastapi_id, python_id]},
+                {"category_id": first_id, "skill_ids": [c_id]},
+            ],
+        },
+    )
+    assert reordered.status_code == 204
+    admin_categories = client.get("/api/admin/skills/", headers=headers).json()
+    assert [category["id"] for category in sorted(admin_categories, key=lambda item: item["sort_order"])] == [second_id, first_id]
+    assert [item["name"] for item in categories[first_id]["skills"]] == ["Python", "C"]
+    updated_by_id = {category["id"]: category for category in admin_categories}
+    assert [item["name"] for item in updated_by_id[second_id]["skills"]] == ["FastAPI", "Python"]
+    assert updated_by_id[first_id]["skills"][0]["name"] == "C"
+    public_categories = client.get("/api/skills/").json()
+    assert [category["title"] for category in public_categories][:2] == ["Backend", "Languages"]
+
+
+def test_project_blog_and_resume_orders_persist_on_public_reads(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    project_ids = []
+    for title, published in (("Order one", True), ("Order hidden", False), ("Order three", True)):
+        response = client.post(
+            "/api/admin/projects/",
+            headers=headers,
+            json={"title": title, "slug": title.lower().replace(" ", "-"), "published": published},
+        )
+        assert response.status_code == 201
+        project_ids.append(response.json()["id"])
+    assert client.post("/api/admin/projects/reorder", headers=headers, json={"ids": [project_ids[2], project_ids[1], project_ids[0]]}).status_code == 204
+    assert [item["title"] for item in client.get("/api/projects/").json()] == ["Order three", "Order one"]
+    assert [item["id"] for item in client.get("/api/admin/projects/", headers=headers).json()] == [project_ids[2], project_ids[1], project_ids[0]]
+
+    post_ids = []
+    for title, published in (("Post order one", True), ("Post order hidden", False), ("Post order three", True)):
+        response = client.post(
+            "/api/admin/blog-posts/",
+            headers=headers,
+            json={"title": title, "slug": title.lower().replace(" ", "-"), "content": "Body", "published": published},
+        )
+        assert response.status_code == 201
+        post_ids.append(response.json()["id"])
+    assert client.post("/api/admin/blog-posts/reorder", headers=headers, json={"ids": [post_ids[2], post_ids[1], post_ids[0]]}).status_code == 204
+    assert [item["title"] for item in client.get("/api/blog-posts/").json()] == ["Post order three", "Post order one"]
+    assert [item["id"] for item in client.get("/api/admin/blog-posts/", headers=headers).json()] == [post_ids[2], post_ids[1], post_ids[0]]
+
+    resume_ids = []
+    for title in ("Timeline one", "Timeline two", "Timeline three"):
+        response = client.post("/api/admin/resume-entries/", headers=headers, json={"type": "experience", "title": title})
+        assert response.status_code == 201
+        resume_ids.append(response.json()["id"])
+    assert client.post(
+        "/api/admin/resume-entries/reorder",
+        headers=headers,
+        json={"item_type": "experience", "ids": [resume_ids[2], resume_ids[0], resume_ids[1]]},
+    ).status_code == 204
+    timeline = [item["title"] for item in client.get("/api/resume/").json() if item["type"] == "experience"]
+    assert timeline == ["Timeline three", "Timeline one", "Timeline two"]
 
 
 def test_production_auth_cookie_and_origin_protection(client: TestClient, monkeypatch):

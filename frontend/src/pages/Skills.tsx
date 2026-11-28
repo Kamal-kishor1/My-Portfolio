@@ -1,30 +1,18 @@
 import { useEffect, useState } from "react";
-import { getResume, type ResumeEntry } from "../../lib/api";
+import { getSkills } from "../../lib/api";
+import type { SkillCategory } from "../../types/skill";
 import PageMeta from "../PageMeta";
 
-function getSkills(entries: ResumeEntry[]) {
-  return entries
-    .filter(
-      (entry) =>
-        entry.type === "skill" &&
-        entry.title !== "Certifications & Training" &&
-        entry.title !== "Leadership & Activities"
-    )
-    .sort((a, b) => a.sort_order - b.sort_order);
-}
-
 export default function Skills() {
-  const [entries, setEntries] = useState<ResumeEntry[]>([]);
+  const [skills, setSkills] = useState<SkillCategory[]>([]);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    getResume()
-      .then(setEntries)
-      .catch(() => setEntries([]))
+    getSkills()
+      .then(setSkills)
+      .catch(() => setSkills([]))
       .finally(() => setLoaded(true));
   }, []);
-
-  const skills = getSkills(entries);
 
   return (
     <>
@@ -44,10 +32,6 @@ export default function Skills() {
         {skills.length > 0 ? (
           <div className="mt-12 grid gap-5 md:grid-cols-2">
             {skills.map((entry, index) => {
-              const items = (entry.description ?? "")
-                .split("·")
-                .map((item) => item.trim())
-                .filter(Boolean);
               return (
                 <section
                   key={entry.id}
@@ -58,12 +42,12 @@ export default function Skills() {
                     {entry.title}
                   </h2>
                   <ul className="mt-4 flex flex-wrap gap-2" aria-label={entry.title}>
-                    {items.map((item) => (
+                    {entry.skills.map((item) => (
                       <li
-                        key={item}
+                        key={item.id}
                         className="cursor-default rounded border border-[var(--color-border)] px-3 py-1.5 font-mono text-xs text-[var(--color-text-muted)] transition-all duration-150 ease-out hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-accent-dim)] hover:text-[var(--color-accent)] motion-reduce:transform-none motion-reduce:transition-none"
                       >
-                        {item}
+                        {item.name}
                       </li>
                     ))}
                   </ul>

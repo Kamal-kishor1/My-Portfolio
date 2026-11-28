@@ -21,6 +21,9 @@ export interface BlogPostSummary {
 export interface BlogPost extends BlogPostSummary {
   content: string; // markdown
   cover_image_id: number | null;
+  project_id: number | null;
+  slug_locked: boolean;
+  related_project: { title: string; slug: string } | null;
 }
 
 export interface BlogPostInput {
@@ -30,6 +33,7 @@ export interface BlogPostInput {
   summary: string | null;
   cover_image_id: number | null;
   published: boolean;
+  project_id: number | null;
 }
 
 export const EMPTY_POST_INPUT: BlogPostInput = {
@@ -39,4 +43,5 @@ export const EMPTY_POST_INPUT: BlogPostInput = {
   summary: "",
   cover_image_id: null,
   published: false,
+  project_id: null,
 };

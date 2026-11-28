@@ -21,6 +21,7 @@ from app.routers.public import blog_posts as public_blog_posts
 from app.routers.public import resume as public_resume
 from app.routers.public import analytics as public_analytics
 from app.routers.public import site as public_site
+from app.routers.public import skills as public_skills
 from app.routers.admin import auth as admin_auth
 from app.routers.admin import projects as admin_projects
 from app.routers.admin import blog_posts as admin_blog_posts
@@ -30,6 +31,7 @@ from app.routers.admin import media as admin_media
 from app.routers.admin import seo_meta as admin_seo_meta
 from app.routers.admin import audit_logs as admin_audit_logs
 from app.routers.admin import site_settings as admin_site_settings
+from app.routers.admin import skills as admin_skills
 
 configure_logging()
 logger = logging.getLogger("portfolio.http")
@@ -100,6 +102,7 @@ app.include_router(public_blog_posts.router)
 app.include_router(public_resume.router)
 app.include_router(public_analytics.router)
 app.include_router(public_site.router)
+app.include_router(public_skills.router)
 
 # Admin routes (JWT-protected, mounted under /api to avoid route collision with frontend UI)
 app.include_router(admin_auth.router, prefix="/api")
@@ -111,6 +114,7 @@ app.include_router(admin_media.router, prefix="/api")
 app.include_router(admin_seo_meta.router, prefix="/api")
 app.include_router(admin_audit_logs.router, prefix="/api")
 app.include_router(admin_site_settings.router, prefix="/api")
+app.include_router(admin_skills.router, prefix="/api")
 
 
 @app.get("/health")

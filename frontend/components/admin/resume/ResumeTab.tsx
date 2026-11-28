@@ -10,6 +10,9 @@ import {
 } from "@/lib/api/resumeEntries";
 import { ResumeEntryForm } from "./ResumeEntryForm";
 import { Skeleton } from "../Skeleton";
+import { ReorderHandle } from "../ReorderHandle";
+import { ConfirmDialog } from "../ConfirmDialog";
+import { reorderResumeEntries } from "@/lib/api/resumeEntries";
 
 type FormState = { mode: "closed" } | { mode: "create" } | { mode: "edit"; entry: ResumeEntry };
 
@@ -25,7 +28,8 @@ export function ResumeTab({ entryTypes, title = "RESUME" }: { entryTypes?: Resum
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
-  const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
+  const [deletingEntry, setDeletingEntry] = useState<ResumeEntry | null>(null);
+  const [announcement, setAnnouncement] = useState("");
 
   async function refresh() {
     setLoading(true);
@@ -73,11 +77,25 @@ export function ResumeTab({ entryTypes, title = "RESUME" }: { entryTypes?: Resum
   async function handleDelete(id: number) {
     try {
       await deleteResumeEntry(id);
-      setConfirmingDelete(null);
+      setDeletingEntry(null);
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete entry.");
     }
+  }
+
+  async function moveEntry(type: ResumeType, from: number, to: number) {
+    const group = entries.filter((entry) => entry.type === type).sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+    if (to < 0 || to >= group.length || from === to) return;
+    const previous = entries;
+    const ordered = [...group];
+    const [moved] = ordered.splice(from, 1);
+    ordered.splice(to, 0, moved);
+    const sorted = ordered.map((entry, index) => ({ ...entry, sort_order: index + 1 }));
+    setEntries(entries.filter((entry) => entry.type !== type).concat(sorted));
+    setAnnouncement(`Moved ${moved.title} to position ${to + 1} of ${ordered.length}.`);
+    try { await reorderResumeEntries(type, sorted.map((entry) => entry.id)); }
+    catch (err) { setEntries(previous); setError(err instanceof Error ? err.message : "Could not save entry order."); }
   }
 
   const visibleEntries = entryTypes ? entries.filter((entry) => entryTypes.includes(entry.type)) : entries;
@@ -135,18 +153,21 @@ export function ResumeTab({ entryTypes, title = "RESUME" }: { entryTypes?: Resum
             <div key={type}>
               <h2 className="mb-2 font-mono text-[10px] tracking-[0.2em] text-[var(--admin-text-muted)]">{type.toUpperCase()}</h2>
               <div className="overflow-x-auto rounded border border-[var(--admin-border)]">
-                {items.map((e) => (
+                {items.map((e, index) => (
                   <div
                     key={e.id}
                     className="flex items-center justify-between border-b border-[var(--admin-border)] px-4 py-3 font-mono text-xs last:border-0"
                   >
-                    <div>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <ReorderHandle label={e.title} groupId={`resume-${e.type}`} index={index} count={items.length} onMove={(from, to) => void moveEntry(e.type, from, to)} />
+                      <div>
                       <div className="text-[var(--admin-text)]">
                         {e.title}
                         {e.organization && <span className="text-[var(--admin-text-muted)]"> · {e.organization}</span>}
                       </div>
                       <div className="mt-0.5 text-[10px] text-[var(--admin-text-muted)]">
                         {formatRange(e.start_date, e.end_date)}
+                      </div>
                       </div>
                     </div>
                     <div>
@@ -156,19 +177,7 @@ export function ResumeTab({ entryTypes, title = "RESUME" }: { entryTypes?: Resum
                       >
                         EDIT
                       </button>
-                      {confirmingDelete === e.id ? (
-                        <button onClick={() => handleDelete(e.id)} className="text-[var(--admin-danger)]">
-                          CONFIRM?
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => setConfirmingDelete(e.id)}
-                          onBlur={() => setConfirmingDelete(null)}
-                          className="text-[var(--admin-text-muted)] hover:text-[var(--admin-danger)]"
-                        >
-                          DELETE
-                        </button>
-                      )}
+                      <button onClick={() => setDeletingEntry(e)} className="text-[var(--admin-danger)]">DELETE</button>
                     </div>
                   </div>
                 ))}
@@ -187,6 +196,8 @@ export function ResumeTab({ entryTypes, title = "RESUME" }: { entryTypes?: Resum
           onCancel={() => setForm({ mode: "closed" })}
         />
       )}
+      <p className="sr-only" aria-live="polite">{announcement}</p>
+      {deletingEntry && <ConfirmDialog title="Delete résumé entry?" message={`This permanently deletes “${deletingEntry.title}”. This cannot be undone.`} onConfirm={() => void handleDelete(deletingEntry.id)} onCancel={() => setDeletingEntry(null)} />}
     </div>
   );
 }

@@ -9,6 +9,7 @@ from app.models.media import Media  # noqa: F401
 from app.models.project import Project  # noqa: F401
 from app.models.blog_post import BlogPost  # noqa: F401
 from app.models.resume_entry import ResumeEntry  # noqa: F401
+from app.models.skill import Skill  # noqa: F401
 from app.models.contact_message import ContactMessage  # noqa: F401
 from app.models.seo_meta import SeoMeta  # noqa: F401
 from app.models.analytics_event import AnalyticsEvent  # noqa: F401

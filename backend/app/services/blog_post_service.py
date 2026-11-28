@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from app.core.slugify import slugify
 from app.models.blog_post import BlogPost
+from app.models.project import Project
 from app.repositories import blog_post_repository
 from app.schemas.blog_post import BlogPostCreate, BlogPostUpdate
 from app.services.blog_content import extract_tags, first_paragraph_summary, reading_time_minutes
@@ -62,8 +63,12 @@ def create_post(db: Session, payload: BlogPostCreate) -> BlogPost:
     base_slug = slugify(payload.slug or payload.title)
     slug = _unique_slug(db, base_slug)
     values = payload.model_dump(exclude={"slug"})
+    if values.get("project_id") is not None and not db.query(Project.id).filter(Project.id == values["project_id"]).first():
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Project not found")
     if values.get("published"):
         values["published_at"] = datetime.now(timezone.utc)
+    values["slug_locked"] = bool(values.get("published"))
+    values["sort_order"] = (db.query(BlogPost.sort_order).order_by(BlogPost.sort_order).first() or (0,))[0] - 1
     post = BlogPost(**{**values, "slug": slug})
     return blog_post_repository.create(db, post)
 
@@ -71,13 +76,24 @@ def create_post(db: Session, payload: BlogPostCreate) -> BlogPost:
 def update_post(db: Session, post_id: int, payload: BlogPostUpdate) -> BlogPost:
     post = get_post_or_404(db, post_id)
     updates = payload.model_dump(exclude_unset=True)
+    if updates.get("project_id") is not None and not db.query(Project.id).filter(Project.id == updates["project_id"]).first():
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Project not found")
     if updates.get("published") is True and not post.published and post.published_at is None:
         updates["published_at"] = datetime.now(timezone.utc)
+    if updates.get("published") is True:
+        updates["slug_locked"] = True
     if "slug" in updates and updates["slug"]:
-        updates["slug"] = _unique_slug(db, slugify(updates["slug"]), exclude_id=post_id)
+        requested_slug = slugify(updates["slug"])
+        if post.slug_locked and requested_slug != post.slug:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A published post slug cannot be changed")
+        updates["slug"] = _unique_slug(db, requested_slug, exclude_id=post_id)
     return blog_post_repository.update(db, post, updates)
 
 
 def delete_post(db: Session, post_id: int) -> None:
     post = get_post_or_404(db, post_id)
     blog_post_repository.delete(db, post)
+
+
+def reorder_posts(db: Session, ids: list[int]) -> None:
+    blog_post_repository.reorder(db, ids)
