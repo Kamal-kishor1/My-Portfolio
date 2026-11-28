@@ -5,6 +5,7 @@ import type { MediaItem } from "@/types/media";
 import { looksLikeImage } from "@/types/media";
 import { deleteMedia, listMedia, registerMedia, uploadMedia } from "@/lib/api/media";
 import { Skeleton } from "../Skeleton";
+import { ConfirmDialog } from "../ConfirmDialog";
 
 const EMPTY_FORM = { filename: "", url: "", alt_text: "" };
 
@@ -19,6 +20,7 @@ export function MediaTab() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadAltText, setUploadAltText] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
+  const deleteTarget = items.find((item) => item.id === confirmingDelete) ?? null;
 
   async function refresh() {
     setLoading(true);
@@ -220,26 +222,13 @@ export function MediaTab() {
                 <p className="mt-1 font-mono text-[9px] text-[var(--admin-text-faint)]">
                   #{item.id} · {new Date(item.created_at).toLocaleDateString()}
                 </p>
-                <div className="mt-2 flex justify-end">
-                  {confirmingDelete === item.id ? (
-                    <button onClick={() => handleDelete(item.id)} className="font-mono text-[10px] text-[var(--admin-danger)]">
-                      CONFIRM DELETE?
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => setConfirmingDelete(item.id)}
-                      onBlur={() => setConfirmingDelete(null)}
-                      className="font-mono text-[10px] text-[var(--admin-text-muted)] hover:text-[var(--admin-danger)]"
-                    >
-                      DELETE
-                    </button>
-                  )}
-                </div>
+                <div className="mt-2 flex justify-end"><button onClick={() => setConfirmingDelete(item.id)} className="font-mono text-[10px] text-[var(--admin-danger)] hover:underline">DELETE</button></div>
               </div>
             </div>
           ))}
         </div>
       )}
+      {deleteTarget && <ConfirmDialog title="Delete media file?" message={`This permanently deletes “${deleteTarget.filename}”. The API blocks deletion while a project, post, résumé, or SEO entry still uses this file.`} onConfirm={() => void handleDelete(deleteTarget.id)} onCancel={() => setConfirmingDelete(null)} />}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import type { BlogPost, BlogPostInput } from "@/types/blogPost";
 import { EMPTY_POST_INPUT } from "@/types/blogPost";
 import type { Project } from "@/types/project";
 import { listProjects } from "@/lib/api/projects";
+import { MediaPicker } from "../MediaPicker";
 
 function slugify(title: string): string {
   return title
@@ -109,7 +110,7 @@ export function BlogPostForm({
               onChange={(e) => handleTitleChange(e.target.value)}
               placeholder="Post title"
               autoFocus
-              className="w-full bg-transparent font-mono text-lg text-[var(--admin-text)] outline-none placeholder:text-[var(--admin-text-faint)]"
+              className="min-h-12 w-full bg-transparent py-2 font-mono text-2xl text-[var(--admin-text)] outline-none placeholder:text-[var(--admin-text-faint)]"
             />
             <div className="flex flex-wrap items-center gap-4 font-mono text-[10px] tracking-[0.1em] text-[var(--admin-text-muted)]">
               <MiniField label="SLUG">
@@ -120,7 +121,7 @@ export function BlogPostForm({
                     setSlugTouched(true);
                     set("slug", e.target.value);
                   }}
-                  className="w-40 bg-transparent text-[var(--admin-text)] outline-none read-only:opacity-60"
+                  className="min-h-10 w-64 rounded border border-[var(--admin-border)] bg-[var(--admin-bg)] px-3 py-2 text-sm text-[var(--admin-text)] outline-none read-only:opacity-60"
                 />
               </MiniField>
               <MiniField label="ABOUT PROJECT (OPTIONAL)">
@@ -140,14 +141,7 @@ export function BlogPostForm({
                 />
                 <datalist id="blog-project-options"><option value="">None</option>{projects.map((project) => <option key={project.id} value={`${project.title} — ${project.slug}${project.published ? "" : " (hidden)"}`} />)}</datalist>
               </MiniField>
-              <MiniField label="COVER IMAGE ID">
-                <input
-                  value={input.cover_image_id === null ? "" : String(input.cover_image_id)}
-                  onChange={(e) => set("cover_image_id", e.target.value ? Number(e.target.value) : null)}
-                  placeholder="none"
-                  className="w-16 bg-transparent text-[var(--admin-text)] outline-none placeholder:text-[var(--admin-text-faint)]"
-                />
-              </MiniField>
+              <div className="min-w-64"><MediaPicker label="COVER IMAGE" value={input.cover_image_id} onChange={(id) => set("cover_image_id", id)} /></div>
               <MiniField label="STATUS">
                 <span className={input.published ? "text-[var(--admin-accent)]" : "text-[var(--admin-text)]"}>
                   {input.published ? "published" : "draft"}

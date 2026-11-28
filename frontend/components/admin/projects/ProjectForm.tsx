@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Project, ProjectInput } from "@/types/project";
 import { EMPTY_PROJECT_INPUT } from "@/types/project";
+import { MediaPicker } from "../MediaPicker";
 
 function slugify(title: string): string {
   return title
@@ -196,33 +197,8 @@ export function ProjectForm({
               <TextField label="DEPLOYMENT URL" value={input.deployment_url ?? ""} onChange={(v) => set("deployment_url", v || null)} type="url" />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <TextField
-                label="TECH STACK (comma separated)"
-                value={(input.tech_stack ?? []).join(", ")}
-                onChange={(v) =>
-                  set(
-                    "tech_stack",
-                    v.trim() ? v.split(",").map((s) => s.trim()).filter(Boolean) : null
-                  )
-                }
-              />
-              <TextField
-                label="COVER IMAGE ID"
-                value={input.cover_image_id === null ? "" : String(input.cover_image_id)}
-                onChange={(v) => set("cover_image_id", v ? Number(v) : null)}
-                type="number"
-                min="0"
-              />
-            </div>
-
-            {project?.cover_image_url && (
-              <img
-                src={project.cover_image_url}
-                alt="Cover Preview"
-                className="h-32 w-full rounded-md border border-[var(--admin-border)] object-cover shadow-sm"
-              />
-            )}
+            <TextField label="TECH STACK (comma separated)" value={(input.tech_stack ?? []).join(", ")} onChange={(v) => set("tech_stack", v.trim() ? v.split(",").map((s) => s.trim()).filter(Boolean) : null)} />
+            <MediaPicker label="COVER IMAGE" value={input.cover_image_id} onChange={(id) => set("cover_image_id", id)} />
 
             <section className="space-y-3">
               <div className="flex items-center justify-between"><h3 className="admin-modal-label font-mono text-xs font-semibold">METRICS (VALUE, BASELINE, TEST CONDITIONS)</h3><button type="button" onClick={() => set("metrics", [...(input.metrics ?? []), { label: "", value: null, baseline: null, test_conditions: null }])} className="font-mono text-[10px] text-[var(--admin-accent)]">+ ADD METRIC</button></div>

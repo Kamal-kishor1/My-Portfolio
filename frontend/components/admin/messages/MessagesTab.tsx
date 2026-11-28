@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { ContactMessage } from "@/types/contactMessage";
 import { deleteMessage, listMessages, markMessageRead } from "@/lib/api/contactMessages";
 import { Skeleton } from "../Skeleton";
+import { ConfirmDialog } from "../ConfirmDialog";
 
 export function MessagesTab() {
   const [messages, setMessages] = useState<ContactMessage[]>([]);
@@ -11,6 +12,7 @@ export function MessagesTab() {
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
+  const deleteTarget = messages.find((message) => message.id === confirmingDelete) ?? null;
 
   async function refresh() {
     setLoading(true);
@@ -138,19 +140,7 @@ export function MessagesTab() {
                     >
                       REPLY
                     </a>
-                    {confirmingDelete === msg.id ? (
-                      <button onClick={() => handleDelete(msg.id)} className="text-[var(--admin-danger)]">
-                        CONFIRM DELETE?
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => setConfirmingDelete(msg.id)}
-                        onBlur={() => setConfirmingDelete(null)}
-                        className="text-[var(--admin-text-muted)] hover:text-[var(--admin-danger)]"
-                      >
-                        DELETE
-                      </button>
-                    )}
+                    <button onClick={() => setConfirmingDelete(msg.id)} className="text-[var(--admin-danger)] hover:underline">DELETE</button>
                   </div>
                 </div>
               )}
@@ -158,6 +148,7 @@ export function MessagesTab() {
           ))}
         </div>
       )}
+      {deleteTarget && <ConfirmDialog title="Delete message?" message={`This permanently deletes the message from “${deleteTarget.name}”. This cannot be undone.`} onConfirm={() => void handleDelete(deleteTarget.id)} onCancel={() => setConfirmingDelete(null)} />}
     </div>
   );
 }

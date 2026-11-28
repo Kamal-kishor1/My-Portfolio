@@ -5,6 +5,7 @@ import type { SeoMeta, SeoMetaInput } from "@/types/seoMeta";
 import { createSeoMeta, deleteSeoMeta, listSeoMeta, updateSeoMeta } from "@/lib/api/seoMeta";
 import { SeoMetaForm } from "./SeoMetaForm";
 import { Skeleton } from "../Skeleton";
+import { ConfirmDialog } from "../ConfirmDialog";
 
 type FormState = { mode: "closed" } | { mode: "create" } | { mode: "edit"; entry: SeoMeta };
 
@@ -14,6 +15,7 @@ export function SeoMetaTab() {
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
   const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
+  const deleteTarget = entries.find((entry) => entry.id === confirmingDelete) ?? null;
 
   async function refresh() {
     setLoading(true);
@@ -144,19 +146,7 @@ export function SeoMetaTab() {
                     >
                       EDIT
                     </button>
-                    {confirmingDelete === e.id ? (
-                      <button onClick={() => handleDelete(e.id)} className="text-[var(--admin-danger)]">
-                        CONFIRM?
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => setConfirmingDelete(e.id)}
-                        onBlur={() => setConfirmingDelete(null)}
-                        className="text-[var(--admin-text-muted)] hover:text-[var(--admin-danger)]"
-                      >
-                        DELETE
-                      </button>
-                    )}
+                    <button onClick={() => setConfirmingDelete(e.id)} className="text-[var(--admin-danger)] hover:underline">DELETE</button>
                   </td>
                 </tr>
               ))}
@@ -172,6 +162,7 @@ export function SeoMetaTab() {
           onCancel={() => setForm({ mode: "closed" })}
         />
       )}
+      {deleteTarget && <ConfirmDialog title="Delete SEO metadata?" message={`This permanently deletes the ${deleteTarget.entity_type} SEO entry. This cannot be undone.`} onConfirm={() => void handleDelete(deleteTarget.id)} onCancel={() => setConfirmingDelete(null)} />}
     </div>
   );
 }
