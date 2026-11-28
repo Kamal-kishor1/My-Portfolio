@@ -6,9 +6,9 @@ export default function StatusBar() {
   const { status, database: dbStatus, checkedAt } = useHealthStatus();
 
   const dotColor =
-    status === "online" ? "bg-[var(--color-status-live)]" : status === "offline" ? "bg-red-500" : "bg-[var(--color-text-muted)]";
+    status === "online" ? "bg-[var(--color-status-live)]" : status === "unavailable" ? "bg-red-500" : "bg-[var(--color-text-muted)]";
   const label =
-    status === "online" ? "api: online" : status === "offline" ? "api: offline" : status === "starting" ? "api: starting" : "api: checking\u2026";
+    status === "online" ? "api: online" : status === "rate-limited" ? "api: rate limited" : status === "unavailable" ? "api: unavailable" : status === "starting" ? "api: starting" : "api: checking\u2026";
 
   return (
     <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]/50">

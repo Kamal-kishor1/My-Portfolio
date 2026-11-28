@@ -6,7 +6,7 @@ export function HealthPanel({ className }: { className?: string }) {
   const { status: state, database, checkedAt } = useHealthStatus();
 
   const dotColor =
-    state === "online" ? "bg-[var(--admin-accent)]" : state === "offline" ? "bg-[var(--admin-danger)]" : "animate-pulse bg-[var(--admin-text-muted)]";
+    state === "online" ? "bg-[var(--admin-accent)]" : state === "unavailable" ? "bg-[var(--admin-danger)]" : "animate-pulse bg-[var(--admin-text-muted)]";
 
   return (
     <div className={`rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] p-6 ${className || ""}`}>

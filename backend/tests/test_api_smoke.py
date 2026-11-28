@@ -131,9 +131,18 @@ def test_health_and_public_reads(client: TestClient):
 
 
 def test_health_endpoint_rate_limit_is_applied(client: TestClient):
-    responses = [client.get("/health") for _ in range(31)]
+    query_count = 0
+    def count_queries(*_args):
+        nonlocal query_count
+        query_count += 1
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        responses = [client.get("/health") for _ in range(31)]
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
     assert all(response.status_code == 200 for response in responses[:30])
     assert responses[30].status_code == 429
+    assert query_count == 30
 
 
 def test_homepage_content_settings_use_defaults_and_preserve_omitted_fields(client):
