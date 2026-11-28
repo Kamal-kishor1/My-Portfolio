@@ -2,16 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { listProjects } from "@/lib/api/projects";
-import { listPosts } from "@/lib/api/blogPosts";
-import { listResumeEntries } from "@/lib/api/resumeEntries";
-import { listMessages } from "@/lib/api/contactMessages";
-import { listMedia } from "@/lib/api/media";
-import { listSeoMeta } from "@/lib/api/seoMeta";
-import { listAuditLogs, type AdminAuditLog } from "@/lib/api/auditLogs";
-import type { Project } from "@/types/project";
-import type { BlogPostSummary } from "@/types/blogPost";
-import type { ContactMessage } from "@/types/contactMessage";
+import { getAdminOverview, type AdminOverview } from "@/lib/api/adminOverview";
 import { StatusBadge } from "../StatusBadge";
 import { HealthPanel } from "./HealthPanel";
 import { Skeleton } from "../Skeleton";
@@ -19,16 +10,6 @@ import { Skeleton } from "../Skeleton";
 import { Plus, FileText, Mail } from "lucide-react";
 
 export type TabId = "overview" | "projects" | "blog" | "resume" | "timeline" | "skills" | "profile" | "media" | "messages" | "seo" | "settings";
-
-interface DashboardData {
-  projects: Project[];
-  posts: BlogPostSummary[];
-  resumeCount: number;
-  messages: ContactMessage[];
-  mediaCount: number;
-  seoCount: number;
-  activity: AdminAuditLog[];
-}
 
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -43,7 +24,7 @@ function timeAgo(iso: string): string {
 
 export function OverviewTab({ onNavigate }: { onNavigate: (tab: TabId) => void }) {
   const { user } = useAuth();
-  const [data, setData] = useState<DashboardData | null>(null);
+  const [data, setData] = useState<AdminOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,30 +35,9 @@ export function OverviewTab({ onNavigate }: { onNavigate: (tab: TabId) => void }
       setLoading(true);
       setError(null);
       try {
-        // All figures below are derived client-side from the existing list
-        // endpoints — there is no dedicated dashboard/stats endpoint on the
-        // backend. Six calls on every Overview visit is acceptable for an
-        // admin-only, low-traffic dashboard; revisit if this tab is hit
-        // frequently and the lists grow large.
-        const [projects, posts, resume, messages, media, seo, activity] = await Promise.all([
-          listProjects(),
-          listPosts(),
-          listResumeEntries(),
-          listMessages(),
-          listMedia(),
-          listSeoMeta(),
-          user?.role === "admin" ? listAuditLogs() : Promise.resolve([]),
-        ]);
+        const overview = await getAdminOverview();
         if (cancelled) return;
-        setData({
-          projects,
-          posts,
-          resumeCount: resume.length,
-          messages,
-          mediaCount: media.length,
-          seoCount: seo.length,
-          activity,
-        });
+        setData(overview);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Failed to load dashboard data.");
@@ -174,15 +134,12 @@ export function OverviewTab({ onNavigate }: { onNavigate: (tab: TabId) => void }
     );
   }
 
-  const publishedProjects = data.projects.filter((p) => p.published).length;
-  const draftProjects = data.projects.length - publishedProjects;
-  const publishedPosts = data.posts.filter((p) => p.published).length;
-  const draftPosts = data.posts.length - publishedPosts;
-  const unreadMessages = data.messages.filter((m) => !m.is_read).length;
+  const { counts } = data;
+  const draftProjects = counts.projects - counts.published_projects;
+  const draftPosts = counts.posts - counts.published_posts;
+  const unreadMessages = counts.unread_messages;
 
-  const recentProjects = [...data.projects]
-    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-    .slice(0, 5);
+  const recentProjects = data.recent_projects;
 
   const activity = data.activity;
 
@@ -197,17 +154,17 @@ export function OverviewTab({ onNavigate }: { onNavigate: (tab: TabId) => void }
 
       {/* Metrics */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard label="PROJECTS" value={data.projects.length} sub={`${publishedProjects} published · ${draftProjects} draft`} onClick={() => onNavigate("projects")} />
-        <StatCard label="BLOG POSTS" value={data.posts.length} sub={`${publishedPosts} published · ${draftPosts} draft`} onClick={() => onNavigate("blog")} />
+        <StatCard label="PROJECTS" value={counts.projects} sub={`${counts.published_projects} published · ${draftProjects} draft`} onClick={() => onNavigate("projects")} />
+        <StatCard label="BLOG POSTS" value={counts.posts} sub={`${counts.published_posts} published · ${draftPosts} draft`} onClick={() => onNavigate("blog")} />
         <StatCard
           label="MESSAGES"
-          value={data.messages.length}
+          value={counts.messages}
           sub={unreadMessages > 0 ? `${unreadMessages} unread` : "all read"}
           highlight={unreadMessages > 0}
           onClick={() => onNavigate("messages")}
         />
-        <StatCard label="MEDIA FILES" value={data.mediaCount} onClick={() => onNavigate("media")} />
-        <StatCard label="RESUME ENTRIES" value={data.resumeCount} onClick={() => onNavigate("resume")} />
+        <StatCard label="MEDIA FILES" value={counts.media} onClick={() => onNavigate("media")} />
+        <StatCard label="RESUME ENTRIES" value={counts.resume_entries} onClick={() => onNavigate("resume")} />
       </div>
 
       {/* Lower Grid Structure: 3 columns */}

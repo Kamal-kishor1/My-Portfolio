@@ -5,6 +5,7 @@ import { firstParagraph, parseBlogContent, readingTime, slugHeading, stripMarkdo
 import type { BlogPost as BlogPostType } from "../../types/blogPost";
 import MarkdownArticle from "../../components/MarkdownArticle";
 import PageMeta from "../PageMeta";
+import PageSkeleton from "../../components/PageSkeleton";
 
 type Heading = { text: string; id: string; depth: number };
 function headings(markdown: string): Heading[] {
@@ -32,7 +33,7 @@ export default function BlogPostPage() {
     return () => { active = false; };
   }, [slug]);
 
-  if (post === null) return <div className="mx-auto max-w-5xl px-6 py-20">Loading…</div>;
+  if (post === null) return <div className="mx-auto max-w-5xl space-y-8 px-6 py-16"><PageSkeleton rows={1} /><PageSkeleton rows={4} /></div>;
   if (post === false) return <div className="mx-auto max-w-5xl px-6 py-20"><h1>Post not found</h1><Link to="/blog">Back to writing</Link></div>;
 
   const parsed = parseBlogContent(post.content);

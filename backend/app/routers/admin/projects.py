@@ -1,10 +1,14 @@
 from fastapi import APIRouter, Depends, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.user import User
 from app.dependencies.auth import require_role
 from app.schemas.project import ProjectCreate, ProjectUpdate, ProjectAdminOut
+from app.schemas.project import ProjectOut
+from app.models.blog_post import BlogPost
+from app.models.project import Project
 from app.schemas.ordering import ReorderItems
 from app.services import project_service
 from app.services.admin_audit import record_admin_action
@@ -19,7 +23,21 @@ _require_editor = require_role("admin", "editor")
 @router.get("/", response_model=list[ProjectAdminOut])
 def list_all_projects(db: Session = Depends(get_db), current_user: User = Depends(_require_editor)):
     """Includes unpublished/draft projects, unlike the public endpoint."""
-    return project_service.list_projects(db, published_only=False)
+    post_counts = (
+        db.query(BlogPost.project_id.label("project_id"), func.count(BlogPost.id).label("post_count"))
+        .group_by(BlogPost.project_id)
+        .subquery()
+    )
+    rows = (
+        db.query(Project, func.coalesce(post_counts.c.post_count, 0))
+        .outerjoin(post_counts, post_counts.c.project_id == Project.id)
+        .order_by(Project.sort_order, Project.id)
+        .all()
+    )
+    return [
+        {**ProjectOut.model_validate(project).model_dump(), "related_post_count": int(post_count)}
+        for project, post_count in rows
+    ]
 
 
 @router.post("/reorder", status_code=status.HTTP_204_NO_CONTENT)

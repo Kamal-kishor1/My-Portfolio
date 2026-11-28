@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { DEFAULT_HOMEPAGE_CONTENT, getAdminSiteSettings, saveAdminSiteSettings, type AdminSiteSettingsUpdate, type HeroTextColor } from "@/lib/api/siteSettings";
 import { listMedia } from "@/lib/api/media";
 import type { MediaItem } from "@/types/media";
+import { Skeleton } from "../Skeleton";
 
 const DEFAULT_OPEN_TO_WORK_TEXT = "Open to work · Backend / AI-ML Engineer · India";
 const HERO_COLOR_LABELS: Record<HeroTextColor, string> = {
@@ -119,7 +120,7 @@ export function SiteSettingsTab() {
       </div>
       {error && <p className="mb-4 rounded border border-[var(--admin-danger)]/30 bg-[var(--admin-danger)]/10 px-3 py-2 font-mono text-xs text-[var(--admin-danger)]" role="alert">{error}</p>}
       {notice && <p className="mb-4 font-mono text-xs text-[var(--admin-accent)]" aria-live="polite">{notice}</p>}
-      {loading ? <p className="font-mono text-xs text-[var(--admin-text-muted)]">Loading settings…</p> : !loaded ? (
+      {loading ? <div className="space-y-4" aria-label="Loading settings"><Skeleton className="h-16 w-full" /><Skeleton className="h-32 w-full" /><Skeleton className="h-24 w-full" /></div> : !loaded ? (
         <p className="font-mono text-xs text-[var(--admin-text-muted)]">Settings could not be loaded. Reload this tab before editing.</p>
       ) : (
         <form onSubmit={save} className="space-y-6 rounded border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">

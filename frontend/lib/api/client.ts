@@ -1,12 +1,14 @@
 import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios';
 import { getApiBase, API_PREFIX } from './config';
 import { getAccessToken, setAccessToken } from './token-store';
+import { invalidatePublicApiCache } from './publicCache';
 type AuthExpiredHandler = () => void;
 let onAuthExpired: AuthExpiredHandler | null = null;
 export function setAuthExpiredHandler(handler: AuthExpiredHandler | null) { onAuthExpired = handler; }
 export const httpClient = axios.create({ baseURL: getApiBase(), withCredentials: true });
 type AuthConfig = InternalAxiosRequestConfig & { _skipAuth?: boolean; _retry?: boolean };
 let refreshInFlight: Promise<string | null> | null = null;
+let slowRequestCount = 0;
 export async function refreshAccessToken(): Promise<string | null> {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
@@ -26,7 +28,10 @@ httpClient.interceptors.request.use((config) => {
   if (token && !authConfig._skipAuth) authConfig.headers.set('Authorization', `Bearer ${token}`);
   return config;
 });
-httpClient.interceptors.response.use((response) => response, async (error: AxiosError) => {
+httpClient.interceptors.response.use((response) => {
+  if (response.config.method && response.config.method.toUpperCase() !== 'GET') invalidatePublicApiCache();
+  return response;
+}, async (error: AxiosError) => {
   const config = error.config as AuthConfig | undefined;
   if (error.response?.status !== 401 || !config || config._skipAuth) return Promise.reject(error);
   if (config._retry) { onAuthExpired?.(); return Promise.reject(error); }
@@ -40,6 +45,12 @@ interface ApiFetchOptions extends RequestInit { skipAuth?: boolean }
 export async function apiFetch(path: string, options: ApiFetchOptions = {}): Promise<Response> {
   const { skipAuth = false, headers, ...rest } = options;
   const isFormData = rest.body instanceof FormData;
+  let announcedSlow = false;
+  const slowTimer = window.setTimeout(() => {
+    announcedSlow = true;
+    slowRequestCount += 1;
+    window.dispatchEvent(new CustomEvent('portfolio:api-slow', { detail: { count: slowRequestCount } }));
+  }, 3000);
   try {
     const response = await httpClient.request({
       url: path,
@@ -53,5 +64,11 @@ export async function apiFetch(path: string, options: ApiFetchOptions = {}): Pro
   } catch (error) {
     const failure = error as AxiosError;
     return new Response(JSON.stringify(failure.response?.data ?? { detail: failure.message }), { status: failure.response?.status ?? (failure.code === 'ERR_NETWORK' ? 503 : 500), headers: { 'Content-Type': 'application/json' } });
+  } finally {
+    window.clearTimeout(slowTimer);
+    if (announcedSlow) {
+      slowRequestCount = Math.max(0, slowRequestCount - 1);
+      window.dispatchEvent(new CustomEvent('portfolio:api-slow', { detail: { count: slowRequestCount } }));
+    }
   }
 }

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -9,6 +9,5 @@ router = APIRouter(prefix="/api/skills", tags=["public:skills"])
 
 
 @router.get("/", response_model=list[SkillCategoryOut])
-def get_skills(response: Response, db: Session = Depends(get_db)):
-    response.headers["Cache-Control"] = "no-store"
+def get_skills(db: Session = Depends(get_db)):
     return list_categories(db, include_empty=False)

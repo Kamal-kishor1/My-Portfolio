@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import ContactForm from '../../components/ContactForm';
 import { getSiteSettings, type PublicSiteSettings } from '../../lib/api';
 import PageMeta from '../PageMeta';
+import { Skeleton } from '../../components/Skeleton';
 
 export default function Contact() {
   const [settings, setSettings] = useState<PublicSiteSettings | null>(null);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
 
   useEffect(() => {
-    getSiteSettings().then(setSettings).catch(() => setSettings(null));
+    getSiteSettings().then(setSettings).catch(() => setSettings(null)).finally(() => setSettingsLoaded(true));
   }, []);
 
   async function copyEmail() {
@@ -32,7 +34,7 @@ export default function Contact() {
         <ContactForm />
         <aside className="h-fit rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
           <h2 className="mb-4 font-mono text-sm font-semibold">Direct links</h2>
-          <div className="space-y-4 text-sm">
+          {!settingsLoaded ? <div className="space-y-3" aria-label="Loading contact links"><Skeleton className="h-4 w-40"/><Skeleton className="h-4 w-32"/><Skeleton className="h-4 w-28"/></div> : <div className="space-y-4 text-sm">
             {settings?.contact_email && <div>
               <p className="mb-1 font-mono text-xs text-[var(--color-text-muted)]">Email</p>
               <div className="flex flex-wrap items-center gap-2">
@@ -44,7 +46,7 @@ export default function Contact() {
             {settings?.linkedin_url && <a className="block text-[var(--color-accent)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]" href={settings.linkedin_url} target="_blank" rel="noreferrer">LinkedIn <span aria-hidden="true">↗</span></a>}
             {settings?.github_url && <a className="block text-[var(--color-accent)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]" href={settings.github_url} target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>}
             {!settings && <p className="text-xs text-[var(--color-text-muted)]">Direct links are temporarily unavailable.</p>}
-          </div>
+          </div>}
         </aside>
       </div>
     </div>

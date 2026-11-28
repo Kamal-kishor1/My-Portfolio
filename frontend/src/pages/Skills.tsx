@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getSkills } from "../../lib/api";
 import type { SkillCategory } from "../../types/skill";
 import PageMeta from "../PageMeta";
+import PageSkeleton from "../../components/PageSkeleton";
 
 export default function Skills() {
   const [skills, setSkills] = useState<SkillCategory[]>([]);
@@ -30,7 +31,7 @@ export default function Skills() {
         </p>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--color-text-muted)]">Skills can be marked as strong or basic in the admin. Unclassified items remain neutral; professional experience is described separately on the Experience page.</p>
 
-        {skills.length > 0 ? (
+        {!loaded ? <PageSkeleton rows={4} /> : skills.length > 0 ? (
           <div className="mt-12 grid gap-5 md:grid-cols-2">
             {skills.map((entry, index) => {
               return (

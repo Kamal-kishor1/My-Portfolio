@@ -1,9 +1,10 @@
 import logging
+import hashlib
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
@@ -32,6 +33,7 @@ from app.routers.admin import seo_meta as admin_seo_meta
 from app.routers.admin import audit_logs as admin_audit_logs
 from app.routers.admin import site_settings as admin_site_settings
 from app.routers.admin import skills as admin_skills
+from app.routers.admin import overview as admin_overview
 
 configure_logging()
 logger = logging.getLogger("portfolio.http")
@@ -49,6 +51,34 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Portfolio API", version="0.1.0", lifespan=lifespan)
+
+_ETAG_PATHS = {
+    "/api/projects/", "/api/skills/", "/api/blog-posts/", "/api/resume/",
+    "/api/site-settings", "/api/site/homepage-photo",
+}
+
+
+@app.middleware("http")
+async def public_content_etags(request: Request, call_next):
+    response = await call_next(request)
+    cacheable_path = (
+        request.url.path in _ETAG_PATHS
+        or request.url.path.startswith("/api/projects/")
+        or request.url.path.startswith("/api/blog-posts/")
+    )
+    if request.method != "GET" or not cacheable_path or response.status_code != 200:
+        return response
+
+    body = b"".join([chunk async for chunk in response.body_iterator])
+    etag = f'"{hashlib.sha256(body).hexdigest()}"'
+    headers = dict(response.headers)
+    headers.pop("content-length", None)
+    headers["ETag"] = etag
+    headers["Cache-Control"] = "public, max-age=0, must-revalidate"
+    if etag in {token.strip() for token in request.headers.get("if-none-match", "").split(",")} or "*" in request.headers.get("if-none-match", ""):
+        headers.pop("content-length", None)
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, status_code=200, headers=headers, media_type=response.media_type)
 
 
 @app.middleware("http")
@@ -99,6 +129,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept"],
+    expose_headers=["ETag"],
+    max_age=600,
 )
 
 # Public routes (unauthenticated, read published content only)
@@ -121,10 +153,12 @@ app.include_router(admin_seo_meta.router, prefix="/api")
 app.include_router(admin_audit_logs.router, prefix="/api")
 app.include_router(admin_site_settings.router, prefix="/api")
 app.include_router(admin_skills.router, prefix="/api")
+app.include_router(admin_overview.router, prefix="/api")
 
 
 @app.get("/health")
-def health_check(db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def health_check(request: Request, db: Session = Depends(get_db)):
     try:
         db.execute(text("SELECT 1"))
         return {

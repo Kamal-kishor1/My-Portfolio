@@ -14,9 +14,8 @@ router = APIRouter(prefix="/api/resume", tags=["public:resume"])
 
 
 @router.get("/", response_model=list[ResumeEntryOut])
-def get_resume(response: Response, db: Session = Depends(get_db)):
+def get_resume(db: Session = Depends(get_db)):
     """Public: resume has no draft/published distinction - it's all public by nature."""
-    response.headers["Cache-Control"] = "no-store"
     return db.query(ResumeEntry).order_by(ResumeEntry.sort_order, ResumeEntry.id).all()
 
 

@@ -2,6 +2,7 @@ import { apiFetch as requestApi } from "./api/client";
 import type { Project, ProjectDetail } from "@/types/project";
 import type { SkillCategory } from "@/types/skill";
 import type { HomepageContentSettings } from "./api/siteSettings";
+import { cachedPublicRequest } from "./api/publicCache";
 
 export type { Project, ProjectDetail } from "@/types/project";
 
@@ -55,11 +56,12 @@ export type PublicSiteSettings = {
   resume_available: boolean;
 } & HomepageContentSettings;
 
-async function apiFetch<T>(path: string, revalidateSeconds = 60): Promise<T> {
-  void revalidateSeconds;
-  const res = await requestApi(`${API_BASE}${path}`);
-  if (!res.ok) throw new Error(`API error ${res.status} on ${path}`);
-  return res.json();
+async function apiFetch<T>(path: string): Promise<T> {
+  return cachedPublicRequest(`${API_BASE}${path}`, async () => {
+    const res = await requestApi(`${API_BASE}${path}`);
+    if (!res.ok) throw new Error(`API error ${res.status} on ${path}`);
+    return res.json();
+  });
 }
 
 export function getProjects(): Promise<Project[]> {
@@ -100,15 +102,6 @@ export function getResumeDownloadUrl(): string {
 
 export function getResumePreviewUrl(): string {
   return `${API_BASE}/api/resume/preview`;
-}
-
-export async function getHealth(): Promise<{ status: string; database?: string; checked_at?: string } | null> {
-  try {
-    const res = await requestApi(`${API_BASE}/health`);
-    return res.json();
-  } catch {
-    return null;
-  }
 }
 
 export async function submitContactMessage(payload: {

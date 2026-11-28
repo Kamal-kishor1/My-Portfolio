@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { getProject } from "../../lib/api";
 import type { ProjectDetail as ProjectDetailType } from "../../types/project";
 import PageMeta from "../PageMeta";
+import PageSkeleton from "../../components/PageSkeleton";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return <section className="border-t border-[var(--color-border)] py-8"><h2 className="mb-4 font-mono text-sm uppercase tracking-widest">{title}</h2>{children}</section>;
@@ -21,7 +22,7 @@ export default function ProjectDetail() {
   }, [slug]);
 
   if (missing) return <main className="mx-auto max-w-5xl px-6 py-20"><h1 className="font-mono text-3xl font-semibold">Project not found</h1><Link to="/projects" className="mt-6 inline-block text-[var(--color-accent)]">← Back to projects</Link></main>;
-  if (!project) return <main className="mx-auto max-w-5xl px-6 py-20 font-mono text-sm">Loading project…</main>;
+  if (!project) return <main className="mx-auto max-w-5xl space-y-8 px-6 py-16"><PageSkeleton rows={1} /><PageSkeleton rows={4} /></main>;
   const description = project.summary || project.description || `${project.title} — project details and implementation notes.`;
   const priorityProject = ["enterprise-agentic-rag-platform", "multi-tenant-learning-platform"].includes(project.slug);
   const builtFields = [project.problem, project.my_role, project.architecture_notes, project.challenges, project.outcomes, project.tenant_isolation_test];

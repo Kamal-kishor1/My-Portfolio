@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getResume, type ResumeEntry } from "../../lib/api";
 import PageMeta from "../PageMeta";
+import PageSkeleton from "../../components/PageSkeleton";
 
 function formatMonth(value: string): string {
   const [year, month] = value.slice(0, 7).split("-").map(Number);
@@ -40,7 +41,7 @@ export default function Experience() {
         </p>
 
         <div className="relative mt-12 space-y-6 before:absolute before:bottom-8 before:left-[11px] before:top-8 before:w-px before:bg-[var(--color-border)]">
-          {entries.map((entry) => {
+          {!loaded ? <PageSkeleton rows={3} /> : entries.map((entry) => {
             const highlights = (entry.description ?? "")
               .split(/;\s*/)
               .map((item) => item.trim().replace(/[.]$/, ""))

@@ -4,6 +4,7 @@ import { getBlogPosts, getHomepagePhoto, getProjects, getResumeDownloadUrl, getS
 import ProjectCard from "../../components/ProjectCard";
 import PageMeta from "../PageMeta";
 import { DEFAULT_HOMEPAGE_CONTENT, type HomepageContentSettings, type HeroTextColor } from "../../lib/api/siteSettings";
+import PageSkeleton from "../../components/PageSkeleton";
 
 const HERO_COLOR_CLASSES: Record<HeroTextColor, string> = {
   text: "text-[var(--color-text)]",
@@ -19,9 +20,11 @@ export default function Home() {
   const [openToWork, setOpenToWork] = useState({ enabled: true, text: "Open to work · Backend / AI-ML Engineer · India" });
   const [homeContent, setHomeContent] = useState<HomepageContentSettings>(DEFAULT_HOMEPAGE_CONTENT);
   const [resumeAvailable, setResumeAvailable] = useState(false);
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
+  const [postsLoaded, setPostsLoaded] = useState(false);
   useEffect(() => {
-    getProjects().then(setProjects).catch(() => setProjects([]));
-    getBlogPosts().then(setPosts).catch(() => setPosts([]));
+    getProjects().then(setProjects).catch(() => setProjects([])).finally(() => setProjectsLoaded(true));
+    getBlogPosts().then(setPosts).catch(() => setPosts([])).finally(() => setPostsLoaded(true));
     getHomepagePhoto().then((image) => { setPhoto(image); setPhotoUnavailable(false); }).catch(() => setPhoto(null));
     getSiteSettings().then((settings) => {
       setOpenToWork({ enabled: settings.open_to_work_enabled, text: settings.open_to_work_text || "Open to work · Backend / AI-ML Engineer · India" });
@@ -66,9 +69,10 @@ export default function Home() {
       </section>
       <section className="border-b border-[var(--color-border)] py-20">
         <div className="mb-8 flex items-baseline justify-between"><h2 className="font-mono text-sm uppercase tracking-widest text-[var(--color-text-muted)]">Selected work</h2><Link to="/projects" className="font-mono text-sm text-[var(--color-accent)] hover:underline">View all &rarr;</Link></div>
-        {featured.length > 0 ? <div className="space-y-6"><ProjectCard project={featured[0]} featured/>{featured.length > 1 && <div className={`grid gap-6 ${featured.length > 2 ? "sm:grid-cols-2" : "grid-cols-1"}`}>{featured.slice(1).map(project => <ProjectCard key={project.id} project={project}/>)}</div>}</div> : <p className="font-mono text-sm text-[var(--color-text-muted)]">no published projects yet — check back soon.</p>}
+        {!projectsLoaded ? <PageSkeleton rows={2} /> : featured.length > 0 ? <div className="space-y-6"><ProjectCard project={featured[0]} featured/>{featured.length > 1 && <div className={`grid gap-6 ${featured.length > 2 ? "sm:grid-cols-2" : "grid-cols-1"}`}>{featured.slice(1).map(project => <ProjectCard key={project.id} project={project}/>)}</div>}</div> : <p className="font-mono text-sm text-[var(--color-text-muted)]">no published projects yet — check back soon.</p>}
       </section>
-      {latestPost && <section className="py-20"><h2 className="mb-8 font-mono text-sm uppercase tracking-widest text-[var(--color-text-muted)]">Notes &amp; engineering</h2><Link to={`/blog/${latestPost.slug}`} className="group block rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-6 transition-colors hover:border-[var(--color-accent)]"><p className="mb-2 font-mono text-xs text-[var(--color-amber)]">{new Date(latestPost.created_at).toISOString().slice(0, 10)}</p><h3 className="text-lg font-medium transition-colors group-hover:text-[var(--color-accent)]">{latestPost.title}</h3></Link></section>}
+      {postsLoaded && latestPost && <section className="py-20"><h2 className="mb-8 font-mono text-sm uppercase tracking-widest text-[var(--color-text-muted)]">Notes &amp; engineering</h2><Link to={`/blog/${latestPost.slug}`} className="group block rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-6 transition-colors hover:border-[var(--color-accent)]"><p className="mb-2 font-mono text-xs text-[var(--color-amber)]">{new Date(latestPost.created_at).toISOString().slice(0, 10)}</p><h3 className="text-lg font-medium transition-colors group-hover:text-[var(--color-accent)]">{latestPost.title}</h3></Link></section>}
+      {!postsLoaded && <section className="py-20"><PageSkeleton rows={1} /></section>}
       <section className="mb-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-10 sm:px-10">
         <p className="mb-3 font-mono text-xs uppercase tracking-widest text-[var(--color-text-muted)]">Next step</p>
         <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Have a backend or applied AI problem to solve?</h2>

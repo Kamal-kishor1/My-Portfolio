@@ -5,6 +5,7 @@ from threading import Barrier
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy import event
 
 from app.core.config import settings
 from app.core.database import Base, engine
@@ -81,11 +82,24 @@ def test_health_and_public_reads(client: TestClient):
     assert live.headers["x-frame-options"] == "DENY"
     assert live.headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert client.get("/ready").status_code == 200
-    assert client.get("/api/projects/").status_code == 200
-    assert client.get("/api/blog-posts/").status_code == 200
-    assert client.get("/api/resume/").status_code == 200
+    projects = client.get("/api/projects/")
+    posts = client.get("/api/blog-posts/")
+    resume = client.get("/api/resume/")
+    assert projects.status_code == posts.status_code == resume.status_code == 200
+    for public_response in (projects, posts, resume):
+        assert public_response.headers["cache-control"] == "public, max-age=0, must-revalidate"
+        assert public_response.headers["etag"].startswith('"')
+    assert not posts.json() or "content" not in posts.json()[0]
+    preflight = client.options(
+        "/api/projects/",
+        headers={"Origin": "http://localhost:3001", "Access-Control-Request-Method": "GET"},
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-max-age"] == "600"
     public_settings = client.get("/api/site-settings")
     assert public_settings.status_code == 200
+    assert public_settings.headers["cache-control"] == "public, max-age=0, must-revalidate"
+    assert public_settings.headers.get("etag")
     assert public_settings.json()["open_to_work_enabled"] is True
     assert public_settings.json()["open_to_work_text"] == "Open to work · Backend / AI-ML Engineer · India"
     assert public_settings.json()["hero_eyebrow"] == "Software Engineer · Backend · AI/ML"
@@ -114,6 +128,12 @@ def test_health_and_public_reads(client: TestClient):
         "resume_available",
     }
     assert admin_email not in public_settings.text
+
+
+def test_health_endpoint_rate_limit_is_applied(client: TestClient):
+    responses = [client.get("/health") for _ in range(31)]
+    assert all(response.status_code == 200 for response in responses[:30])
+    assert responses[30].status_code == 429
 
 
 def test_homepage_content_settings_use_defaults_and_preserve_omitted_fields(client):
@@ -168,18 +188,138 @@ def test_homepage_content_settings_use_defaults_and_preserve_omitted_fields(clie
 
 
 def test_health_reports_unreachable_database_without_claiming_connected(client: TestClient):
-    from app.main import health_check
+    from app.core.database import get_db
 
     class BrokenDatabase:
         def execute(self, statement):
             raise RuntimeError("database unavailable")
 
-    response = health_check(BrokenDatabase())
+    app.dependency_overrides[get_db] = lambda: BrokenDatabase()
+    try:
+        response = client.get("/health")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
     assert response.status_code == 503
-    payload = response.body.decode()
+    payload = response.text
     assert '"database":"unreachable"' in payload
     assert '"checked_at":"' in payload
     assert '"status":"ok"' not in payload
+
+
+def test_admin_overview_returns_aggregate_counts_and_compact_sections(client: TestClient):
+    token = login(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    old_paths = [
+        "/api/admin/projects/", "/api/admin/blog-posts/", "/api/admin/resume-entries/",
+        "/api/admin/contact-messages/", "/api/admin/media/", "/api/admin/seo/",
+        "/api/admin/audit-logs/?limit=8",
+    ]
+    old_query_count = 0
+    def count_old_queries(*_args):
+        nonlocal old_query_count
+        old_query_count += 1
+    event.listen(engine, "before_cursor_execute", count_old_queries)
+    try:
+        old_responses = [client.get(path, headers=headers) for path in old_paths]
+    finally:
+        event.remove(engine, "before_cursor_execute", count_old_queries)
+    assert all(response.status_code == 200 for response in old_responses)
+
+    new_query_count = 0
+    def count_new_queries(*_args):
+        nonlocal new_query_count
+        new_query_count += 1
+    event.listen(engine, "before_cursor_execute", count_new_queries)
+    try:
+        response = client.get("/api/admin/overview/", headers=headers)
+    finally:
+        event.remove(engine, "before_cursor_execute", count_new_queries)
+    assert response.status_code == 200
+    assert old_query_count == 14
+    assert new_query_count == 4
+    payload = response.json()
+    assert payload["counts"]["projects"] == 0
+    assert payload["counts"]["posts"] == 0
+    assert payload["recent_projects"] == []
+    assert isinstance(payload["activity"], list)
+
+
+def test_public_etag_revalidates_after_admin_hides_project(client: TestClient):
+    token = login(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    created = client.post(
+        "/api/admin/projects/",
+        headers=headers,
+        json={"title": "Cache validation project", "published": True, "summary": "Cache test"},
+    )
+    assert created.status_code == 201
+    initial = client.get("/api/projects/")
+    assert initial.status_code == 200
+    etag = initial.headers["etag"]
+    project_id = created.json()["id"]
+
+    edited = client.patch(f"/api/admin/projects/{project_id}", headers=headers, json={"summary": "Updated summary"})
+    assert edited.status_code == 200
+    edited_request = client.get("/api/projects/", headers={"If-None-Match": etag})
+    assert edited_request.status_code == 200
+    assert edited_request.json()[0]["summary"] == "Updated summary"
+
+    hidden = client.patch(f"/api/admin/projects/{project_id}", headers=headers, json={"published": False})
+    assert hidden.status_code == 200
+    next_request = client.get("/api/projects/", headers={"If-None-Match": edited_request.headers["etag"]})
+    assert next_request.status_code == 200
+    assert next_request.json() == []
+
+
+def test_public_blog_list_stays_summary_only_with_one_query(client: TestClient):
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        db.add_all([
+            BlogPost(title=f"Summary {index}", slug=f"summary-{index}", content="x" * 4000, published=True)
+            for index in range(3)
+        ])
+        db.commit()
+    query_count = 0
+    def count_queries(*_args):
+        nonlocal query_count
+        query_count += 1
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        response = client.get("/api/blog-posts/")
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+    assert response.status_code == 200
+    assert query_count == 1
+    assert len(response.json()) == 3
+    assert all("content" not in post for post in response.json())
+
+
+def test_admin_project_related_post_counts_use_one_joined_query(client: TestClient):
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        projects = [
+            Project(title=f"Counted project {index}", slug=f"counted-project-{index}", published=True, sort_order=index)
+            for index in range(3)
+        ]
+        db.add_all(projects)
+        db.flush()
+        db.add_all([
+            BlogPost(title=f"Linked {index}", slug=f"linked-{index}", content="Small body", project_id=projects[1].id)
+            for index in range(2)
+        ])
+        db.commit()
+    token = login(client)
+    query_count = 0
+    def count_queries(*_args):
+        nonlocal query_count
+        query_count += 1
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        response = client.get("/api/admin/projects/", headers={"Authorization": f"Bearer {token}"})
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+    assert response.status_code == 200
+    assert query_count == 2  # one auth lookup plus one grouped project/count query
+    counts = {project["slug"]: project["related_post_count"] for project in response.json()}
+    assert counts == {"counted-project-0": 0, "counted-project-1": 2, "counted-project-2": 0}
 
 
 def test_blank_badge_text_falls_back_and_disabled_setting_is_preserved(client: TestClient):
@@ -416,8 +556,12 @@ def test_project_blog_and_resume_orders_persist_on_public_reads(client: TestClie
         )
         assert response.status_code == 201
         project_ids.append(response.json()["id"])
+    before_reorder = client.get("/api/projects/")
+    assert [item["title"] for item in before_reorder.json()] == ["Order one", "Order three"]
     assert client.post("/api/admin/projects/reorder", headers=headers, json={"ids": [project_ids[2], project_ids[1], project_ids[0]]}).status_code == 204
-    assert [item["title"] for item in client.get("/api/projects/").json()] == ["Order three", "Order one"]
+    after_reorder = client.get("/api/projects/", headers={"If-None-Match": before_reorder.headers["etag"]})
+    assert after_reorder.status_code == 200
+    assert [item["title"] for item in after_reorder.json()] == ["Order three", "Order one"]
     assert [item["id"] for item in client.get("/api/admin/projects/", headers=headers).json()] == [project_ids[2], project_ids[1], project_ids[0]]
 
     post_ids = []
