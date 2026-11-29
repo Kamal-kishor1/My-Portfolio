@@ -70,6 +70,65 @@ def login(client: TestClient) -> str:
     return response.json()["access_token"]
 
 
+def test_temporary_client_ip_diagnostic_requires_admin_and_ignores_forwarded_header_by_default(
+    client: TestClient, monkeypatch
+):
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 0)
+    endpoint = "/api/admin/diagnostics/client-ip"
+    headers = {"X-Forwarded-For": "203.0.113.7, 198.51.100.9"}
+
+    assert client.get(endpoint, headers=headers).status_code == 401
+
+    token = login(client)
+    response = client.get(
+        endpoint,
+        headers={**headers, "Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "resolved_client_ip": "testclient",
+        "x_forwarded_for": "203.0.113.7, 198.51.100.9",
+        "x_forwarded_for_entry_count": 2,
+    }
+
+
+def test_uvicorn_proxy_middleware_can_rewrite_client_before_app_hop_setting(monkeypatch):
+    import asyncio
+
+    from starlette.requests import Request
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+    from app.core.rate_limit import get_client_ip
+
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 0)
+    observed = []
+
+    async def capture_scope(scope, receive, send):
+        observed.append((scope["client"], get_client_ip(Request(scope))))
+
+    async def probe(remote_client):
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/diagnostic-probe",
+            "raw_path": b"/diagnostic-probe",
+            "query_string": b"",
+            "headers": [(b"x-forwarded-for", b"203.0.113.66")],
+            "client": remote_client,
+            "server": ("app", 8002),
+        }
+        middleware = ProxyHeadersMiddleware(capture_scope, trusted_hosts="127.0.0.1")
+        await middleware(scope, lambda: None, lambda message: None)
+
+    asyncio.run(probe(("127.0.0.1", 51000)))
+    assert observed[-1] == (("203.0.113.66", 0), "203.0.113.66")
+
+    asyncio.run(probe(("10.20.30.40", 51000)))
+    assert observed[-1] == (("10.20.30.40", 51000), "10.20.30.40")
+
+
 def test_health_and_public_reads(client: TestClient):
     admin_email, _ = create_admin()
     health = client.get("/health")

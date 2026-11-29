@@ -34,6 +34,7 @@ from app.routers.admin import audit_logs as admin_audit_logs
 from app.routers.admin import site_settings as admin_site_settings
 from app.routers.admin import skills as admin_skills
 from app.routers.admin import overview as admin_overview
+from app.routers.admin import client_diagnostics as admin_client_diagnostics
 
 configure_logging()
 logger = logging.getLogger("portfolio.http")
@@ -154,6 +155,7 @@ app.include_router(admin_audit_logs.router, prefix="/api")
 app.include_router(admin_site_settings.router, prefix="/api")
 app.include_router(admin_skills.router, prefix="/api")
 app.include_router(admin_overview.router, prefix="/api")
+app.include_router(admin_client_diagnostics.router, prefix="/api")
 
 
 @app.get("/health")
