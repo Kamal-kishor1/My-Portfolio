@@ -84,7 +84,16 @@ def check_resume_preview(db: Session = Depends(get_db)):
         raise HTTPException(status_code=503, detail="Résumé preview is unavailable") from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Résumé preview is unavailable") from exc
-    return Response(status_code=200, headers={"Content-Type": "application/pdf", "Content-Length": str(result.get("ContentLength", 0))})
+    headers = {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": 'inline; filename="Kamal_Kishor_Resume.pdf"',
+        "Content-Length": str(result.get("ContentLength", 0)),
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if result.get("ETag"):
+        headers["ETag"] = result["ETag"]
+    return Response(status_code=200, headers=headers)
 
 
 def _resume_pdf(db: Session) -> Media:

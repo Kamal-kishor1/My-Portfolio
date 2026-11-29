@@ -926,7 +926,7 @@ def test_admin_site_settings_and_resume_media_delete_safety(client: TestClient, 
     signed_urls = []
     from io import BytesIO
     monkeypatch.setattr("app.routers.public.resume.stream_object", lambda key: {"Body": BytesIO(b"%PDF-test"), "ContentLength": 9, "ETag": '"pdf-etag"'})
-    monkeypatch.setattr("app.routers.public.resume.head_object", lambda key: {"ContentLength": 9})
+    monkeypatch.setattr("app.routers.public.resume.head_object", lambda key: {"ContentLength": 9, "ETag": '"pdf-etag"'})
 
     def fake_presigned_download_url(key: str, filename: str | None = None, inline: bool = False) -> str:
         signed_urls.append((key, filename, inline))
@@ -947,7 +947,15 @@ def test_admin_site_settings_and_resume_media_delete_safety(client: TestClient, 
     assert "http://localhost:3001" in preview.headers["content-security-policy"]
     assert preview.headers["access-control-allow-origin"] == "http://localhost:3001"
     assert client.get("/health").headers["x-frame-options"] == "DENY"
-    assert client.head("/api/resume/preview").status_code == 200
+    preview_head = client.head("/api/resume/preview", headers={"Origin": "http://localhost:3001"})
+    assert preview_head.status_code == 200
+    assert preview_head.headers["content-type"] == "application/pdf"
+    assert preview_head.headers["content-disposition"].startswith("inline;")
+    assert preview_head.headers["etag"] == '"pdf-etag"'
+    assert preview_head.headers["cache-control"] == "private, no-store"
+    assert "X-Frame-Options" not in preview_head.headers
+    assert "frame-ancestors 'self' http://localhost:3001" in preview_head.headers["content-security-policy"]
+    assert preview_head.headers["access-control-allow-origin"] == "http://localhost:3001"
 
     from botocore.exceptions import ClientError
     monkeypatch.setattr("app.routers.public.resume.stream_object", lambda key: (_ for _ in ()).throw(ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")))
