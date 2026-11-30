@@ -8,6 +8,7 @@ from app.schemas.auth import LoginRequest, TokenResponse, CurrentUser
 from app.services import auth_service
 from app.dependencies.auth import get_current_user
 from app.models.user import User
+from app.services.login_throttle import record_failed_login, reset_failed_logins, retry_after_seconds
 
 router = APIRouter(prefix="/admin/auth", tags=["admin:auth"])
 
@@ -44,8 +45,21 @@ def _set_refresh_cookie(response: Response, raw_refresh_token: str) -> None:
 @limiter.limit(settings.login_rate_limit)
 def login(request: Request, payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
     _require_trusted_origin(request)
-    user = auth_service.authenticate_user(db, payload.email, payload.password)
+    retry_after = retry_after_seconds(db, str(payload.email))
+    if retry_after:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Invalid email or password",
+            headers={"Retry-After": str(retry_after)},
+        )
+    try:
+        user = auth_service.authenticate_user(db, payload.email, payload.password)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            record_failed_login(db, str(payload.email))
+        raise
     access_token, raw_refresh_token = auth_service.issue_token_pair(db, user)
+    reset_failed_logins(db, str(payload.email))
     _set_refresh_cookie(response, raw_refresh_token)
     return TokenResponse(access_token=access_token)
 

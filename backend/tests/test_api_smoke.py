@@ -140,6 +140,60 @@ def test_uvicorn_proxy_middleware_can_rewrite_client_before_app_hop_setting(monk
     assert observed[-1] == (("10.20.30.40", 51000), "10.20.30.40")
 
 
+def test_account_login_backoff_is_generic_and_success_resets_it(client: TestClient):
+    from datetime import datetime, timedelta, timezone
+
+    from app.models.admin_login_throttle import AdminLoginThrottle
+    from app.services.login_throttle import email_identifier
+
+    email, password = create_admin()
+    known_bad = client.post(
+        "/api/admin/auth/login",
+        headers={"CF-Connecting-IP": "198.51.100.20"},
+        json={"email": email, "password": "incorrect-password"},
+    )
+    unknown_bad = client.post(
+        "/api/admin/auth/login",
+        json={"email": "unknown-account@example.com", "password": "incorrect-password"},
+    )
+    assert known_bad.status_code == unknown_bad.status_code == 401
+    assert known_bad.json() == unknown_bad.json()
+
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        known_key = email_identifier(email)
+        unknown_key = email_identifier("unknown-account@example.com")
+        known_record = db.get(AdminLoginThrottle, known_key)
+        unknown_record = db.get(AdminLoginThrottle, unknown_key)
+        assert known_record is not None and unknown_record is not None
+        assert known_key != unknown_key
+        assert email not in known_key and "unknown-account" not in unknown_key
+        known_record.blocked_until = datetime.now(timezone.utc) + timedelta(seconds=60)
+        unknown_record.blocked_until = datetime.now(timezone.utc) + timedelta(seconds=60)
+        db.commit()
+
+    known_blocked = client.post(
+        "/api/admin/auth/login",
+        headers={"CF-Connecting-IP": "198.51.100.21"},
+        json={"email": email, "password": "incorrect-password"},
+    )
+    unknown_blocked = client.post(
+        "/api/admin/auth/login",
+        json={"email": "unknown-account@example.com", "password": "incorrect-password"},
+    )
+    assert known_blocked.status_code == unknown_blocked.status_code == 429
+    assert known_blocked.json() == unknown_blocked.json()
+    assert known_blocked.headers["retry-after"] == unknown_blocked.headers["retry-after"]
+
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        db.get(AdminLoginThrottle, known_key).blocked_until = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+
+    success = client.post("/api/admin/auth/login", json={"email": email, "password": password})
+    assert success.status_code == 200
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        assert db.get(AdminLoginThrottle, known_key) is None
+
+
 def test_health_and_public_reads(client: TestClient):
     admin_email, _ = create_admin()
     health = client.get("/health")
