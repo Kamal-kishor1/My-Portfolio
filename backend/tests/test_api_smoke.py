@@ -194,6 +194,25 @@ def test_account_login_backoff_is_generic_and_success_resets_it(client: TestClie
         assert db.get(AdminLoginThrottle, known_key) is None
 
 
+def test_request_log_contains_resolved_client_ip(client: TestClient, caplog):
+    import json
+    import logging
+
+    from app.core.logging import JsonFormatter
+
+    caplog.set_level(logging.INFO, logger="portfolio.http")
+    response = client.get("/live")
+    assert response.status_code == 200
+
+    record = next(
+        record
+        for record in caplog.records
+        if record.name == "portfolio.http" and getattr(record, "path", None) == "/live"
+    )
+    assert record.client_ip == "testclient"
+    assert json.loads(JsonFormatter().format(record))["client_ip"] == "testclient"
+
+
 def test_health_and_public_reads(client: TestClient):
     admin_email, _ = create_admin()
     health = client.get("/health")

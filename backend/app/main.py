@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.logging import configure_logging
 from app.core.database import get_db
-from app.core.rate_limit import limiter
+from app.core.rate_limit import get_client_ip, limiter
 from app.routers.public import projects as public_projects
 from app.routers.public import contact as public_contact
 from app.routers.public import blog_posts as public_blog_posts
@@ -98,6 +98,7 @@ async def request_logging(request: Request, call_next):
                 "path": request.url.path,
                 "status_code": status_code,
                 "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                "client_ip": get_client_ip(request),
             },
         )
 
