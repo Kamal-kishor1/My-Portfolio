@@ -75,7 +75,13 @@ def test_temporary_client_ip_diagnostic_requires_admin_and_ignores_forwarded_hea
 ):
     monkeypatch.setattr(settings, "trusted_proxy_hops", 0)
     endpoint = "/api/admin/diagnostics/client-ip"
-    headers = {"X-Forwarded-For": "203.0.113.7, 198.51.100.9"}
+    headers = {
+        "X-Forwarded-For": "203.0.113.7, 198.51.100.9",
+        "CF-Connecting-IP": "203.0.113.12",
+        "X-Real-IP": "203.0.113.13",
+        "Forwarded": "for=203.0.113.14;proto=https",
+        "Cookie": "private-cookie=value",
+    }
 
     assert client.get(endpoint, headers=headers).status_code == 401
 
@@ -89,7 +95,12 @@ def test_temporary_client_ip_diagnostic_requires_admin_and_ignores_forwarded_hea
         "resolved_client_ip": "testclient",
         "x_forwarded_for": "203.0.113.7, 198.51.100.9",
         "x_forwarded_for_entry_count": 2,
+        "cf_connecting_ip": "203.0.113.12",
+        "x_real_ip": "203.0.113.13",
+        "forwarded": "for=203.0.113.14;proto=https",
     }
+    assert "private-cookie" not in response.text
+    assert "authorization" not in response.json()
 
 
 def test_uvicorn_proxy_middleware_can_rewrite_client_before_app_hop_setting(monkeypatch):

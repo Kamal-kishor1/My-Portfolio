@@ -21,4 +21,7 @@ def client_ip_diagnostic(
         "resolved_client_ip": get_client_ip(request),
         "x_forwarded_for": forwarded_for,
         "x_forwarded_for_entry_count": len(entries),
+        "cf_connecting_ip": request.headers.get("cf-connecting-ip"),
+        "x_real_ip": request.headers.get("x-real-ip"),
+        "forwarded": request.headers.get("forwarded"),
     }
