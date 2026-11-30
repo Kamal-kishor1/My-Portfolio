@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { getAdminOverview } from "@/lib/api/adminOverview";
 import { ProjectsTab } from "./projects/ProjectsTab";
 import { BlogTab } from "./blog/BlogTab";
 import { ResumeTab } from "./resume/ResumeTab";
@@ -43,8 +44,29 @@ const TAB_CONTENT: Partial<Record<TabId, React.ComponentType>> = {
 
 export function AdminShell() {
   const [active, setActive] = useState<TabId>("overview");
+  const [unreadMessages, setUnreadMessages] = useState<number | null>(null);
   const { user, logout } = useAuth();
   const ActiveTab = TAB_CONTENT[active];
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function refreshUnreadCount() {
+      try {
+        const overview = await getAdminOverview();
+        if (!cancelled) setUnreadMessages(overview.counts.unread_messages);
+      } catch {
+        // Keep the last known count when the overview request is unavailable.
+      }
+    }
+
+    void refreshUnreadCount();
+    const intervalId = window.setInterval(() => void refreshUnreadCount(), 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [user?.role]);
 
   return (
     <div className="admin-root min-h-screen bg-[var(--admin-bg)] text-[var(--admin-text)]">
@@ -86,6 +108,15 @@ export function AdminShell() {
             ].join(" ")}
           >
             {tab.label}
+            {tab.id === "messages" && (unreadMessages ?? 0) > 0 && (
+              <span
+                className="ml-2 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[var(--admin-accent)] px-1.5 text-[10px] font-semibold leading-none text-[var(--admin-bg)]"
+                aria-label={`${unreadMessages} unread messages`}
+                aria-live="polite"
+              >
+                {unreadMessages}
+              </span>
+            )}
             {active === tab.id && (
               <span className="absolute inset-x-0 -bottom-px h-px bg-[var(--admin-accent)]" />
             )}
@@ -97,6 +128,8 @@ export function AdminShell() {
       <main className="px-4 py-6 sm:px-6 sm:py-8">
         {active === "overview" ? (
           <OverviewTab onNavigate={setActive} />
+        ) : active === "messages" ? (
+          <MessagesTab onUnreadCountChange={setUnreadMessages} />
         ) : ActiveTab ? (
           <ActiveTab />
         ) : null}
