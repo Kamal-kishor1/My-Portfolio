@@ -1026,14 +1026,21 @@ def test_contact_notification_dry_run_never_sends(monkeypatch, caplog):
     assert "attempted in dry-run mode; no email was sent" in caplog.text
 
 
-def test_production_startup_warns_when_resend_key_is_missing(monkeypatch, caplog):
+def test_production_startup_logs_missing_resend_key_at_debug(monkeypatch, caplog):
+    import logging
+
     from app.main import warn_about_missing_production_email_configuration
 
+    caplog.set_level(logging.DEBUG, logger="portfolio.http")
     monkeypatch.setattr(settings, "environment", "production")
     monkeypatch.setattr(settings, "resend_api_key", SecretStr(""))
     warn_about_missing_production_email_configuration()
 
     assert "RESEND_API_KEY is missing in production" in caplog.text
+    assert any(
+        record.levelno == logging.DEBUG and "RESEND_API_KEY is missing in production" in record.message
+        for record in caplog.records
+    )
 
 
 def test_admin_site_settings_and_resume_media_delete_safety(client: TestClient, monkeypatch):

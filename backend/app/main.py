@@ -40,7 +40,7 @@ configure_logging()
 logger = logging.getLogger("portfolio.http")
 def warn_about_missing_production_email_configuration():
     if settings.environment.lower() in {"production", "prod"} and not settings.resend_api_key.get_secret_value():
-        logger.warning(
+        logger.debug(
             "RESEND_API_KEY is missing in production; contact notification emails will be skipped"
         )
 
