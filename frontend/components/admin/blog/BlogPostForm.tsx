@@ -19,6 +19,36 @@ function slugify(title: string): string {
 
 type ViewMode = "edit" | "split" | "preview";
 
+function getContentWarnings(title: string, slug: string, content: string): string[] {
+  const warnings: string[] = [];
+  const bodyH1 = content.match(/^#\s+(.+)\s*$/m)?.[1]?.trim();
+  if (!bodyH1) {
+    warnings.push("The body has no H1 heading.");
+  } else if (bodyH1.localeCompare(title.trim(), undefined, { sensitivity: "accent" }) !== 0) {
+    warnings.push(`Body H1 differs from the title (H1: “${bodyH1}”).`);
+  }
+  const hasFrontMatter = /^---\s*\r?\n[\s\S]*?\r?\n---\s*(?:\r?\n|$)/.test(content);
+  const hasRawTags = /^Tags:\s*(?:\[[^\]]*\]|.+)$/im.test(content);
+  if (hasFrontMatter || hasRawTags) {
+    warnings.push("Raw front matter or Tags metadata is present in the body.");
+  }
+  if (/<!--[\s\S]*?-->/.test(content)) warnings.push("HTML comments are present in the body.");
+  const postPath = `/blog/${slug.trim()}`.toLocaleLowerCase();
+  const linksToCurrentPost = [...content.matchAll(/\]\(([^)]+)\)/g)].some(([, href]) => {
+    try {
+      const pathname = new URL(href, "https://portfolio.invalid").pathname.replace(/\/+$/, "").toLocaleLowerCase();
+      return pathname === postPath;
+    } catch {
+      return false;
+    }
+  });
+  if (slug.trim() && linksToCurrentPost) {
+    warnings.push("A link appears to point to this post’s own URL.");
+  }
+  if (/[.!?:;,…]$/.test(title.trim())) warnings.push("The title ends with punctuation.");
+  return warnings;
+}
+
 export function BlogPostForm({
   post,
   onSave,
@@ -46,6 +76,7 @@ export function BlogPostForm({
   const [view, setView] = useState<ViewMode>("split");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectSelection, setProjectSelection] = useState("");
   const [projectSelectionInvalid, setProjectSelectionInvalid] = useState(false);
@@ -90,6 +121,7 @@ export function BlogPostForm({
       setError("Choose an existing project or clear the project field.");
       return;
     }
+    setWarnings(getContentWarnings(input.title, input.slug, input.content));
     setSaving(true);
     try {
       await onSave(published === undefined ? input : { ...input, published });
@@ -216,13 +248,15 @@ export function BlogPostForm({
       `}</style>
 
       <div className="flex items-center justify-between border-t border-[var(--admin-border)] px-6 py-3">
-        {error ? (
-          <p className="font-mono text-xs text-[var(--admin-danger)]">{error}</p>
+        <div className="min-w-0 flex-1 pr-4" aria-live="polite">
+        {error ? <p className="font-mono text-xs text-[var(--admin-danger)]">{error}</p> : warnings.length > 0 ? (
+          <ul className="space-y-1 font-mono text-[10px] text-amber-400">{warnings.map((warning) => <li key={warning}>Warning: {warning}</li>)}</ul>
         ) : (
           <span className="font-mono text-[10px] text-[var(--admin-text-faint)]">
             {input.content.trim().split(/\s+/).filter(Boolean).length} words
           </span>
         )}
+        </div>
         <div className="flex gap-3">
           <button
             onClick={onCancel}
