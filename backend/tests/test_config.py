@@ -8,6 +8,12 @@ def test_allowed_origins_are_normalized():
     assert config.cors_origin_list == ["https://site.example", "http://localhost:3001"]
 
 
+def test_trusted_proxy_hops_defaults_to_disabled_and_rejects_negative_values():
+    assert Settings(_env_file=None, environment="development").trusted_proxy_hops == 0
+    with pytest.raises(ValueError, match="TRUSTED_PROXY_HOPS"):
+        Settings(_env_file=None, environment="development", trusted_proxy_hops=-1)
+
+
 @pytest.mark.parametrize("origin", ["*", "https://site.example/path", "https://user:pass@example.com", "https://example.com:bad"])
 def test_rejects_invalid_origins(origin: str):
     with pytest.raises(ValueError):

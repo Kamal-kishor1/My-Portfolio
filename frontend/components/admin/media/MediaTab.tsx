@@ -5,6 +5,7 @@ import type { MediaItem } from "@/types/media";
 import { looksLikeImage } from "@/types/media";
 import { deleteMedia, listMedia, registerMedia, uploadMedia } from "@/lib/api/media";
 import { Skeleton } from "../Skeleton";
+import { ConfirmDialog } from "../ConfirmDialog";
 
 const EMPTY_FORM = { filename: "", url: "", alt_text: "" };
 
@@ -19,6 +20,7 @@ export function MediaTab() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadAltText, setUploadAltText] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
+  const deleteTarget = items.find((item) => item.id === confirmingDelete) ?? null;
 
   async function refresh() {
     setLoading(true);
@@ -60,7 +62,7 @@ export function MediaTab() {
       await registerMedia({
         filename: form.filename,
         url: form.url,
-        alt_text: form.alt_text || null,
+        alt_text: form.alt_text.trim(),
       });
       setForm(EMPTY_FORM);
       setFormOpen(false);
@@ -78,7 +80,7 @@ export function MediaTab() {
     setError(null);
     setUploading(true);
     try {
-      await uploadMedia(selectedFile, uploadAltText);
+      await uploadMedia(selectedFile, uploadAltText.trim());
       setSelectedFile(null);
       setUploadAltText("");
       await refresh();
@@ -116,6 +118,10 @@ export function MediaTab() {
         Maximum upload size: 10 MB.
       </p>
 
+      {items.filter((item) => looksLikeImage(item) && !item.alt_text?.trim()).length > 0 && <p className="mb-4 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 font-mono text-xs text-amber-300">
+        {items.filter((item) => looksLikeImage(item) && !item.alt_text?.trim()).length} existing image(s) need alt text. Add it before using them as covers.
+      </p>}
+
       {error && (
         <p className="mb-4 rounded border border-[var(--admin-danger)]/30 bg-[var(--admin-danger)]/10 px-3 py-2 font-mono text-xs text-[var(--admin-danger)]">
           {error}
@@ -132,8 +138,8 @@ export function MediaTab() {
               onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
               className="w-full font-mono text-xs text-[var(--admin-text)]" />
           </label>
-          <Field label="ALT TEXT" value={uploadAltText} onChange={setUploadAltText} />
-          <button type="submit" disabled={uploading || !selectedFile}
+          <Field label="ALT TEXT" value={uploadAltText} onChange={setUploadAltText} required />
+          <button type="submit" disabled={uploading || !selectedFile || !uploadAltText.trim()}
             className="w-full rounded bg-[var(--admin-accent)] py-2 font-mono text-xs font-semibold tracking-[0.1em] text-[var(--admin-bg)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40">
             {uploading ? "UPLOADING…" : "UPLOAD"}
           </button>
@@ -161,10 +167,11 @@ export function MediaTab() {
             label="ALT TEXT"
             value={form.alt_text}
             onChange={(v) => setForm((f) => ({ ...f, alt_text: v }))}
+            required
           />
           <button
             type="submit"
-            disabled={registering || !form.filename || !form.url}
+            disabled={registering || !form.filename || !form.url || !form.alt_text.trim()}
             className="w-full rounded bg-[var(--admin-accent)] py-2 font-mono text-xs font-semibold tracking-[0.1em] text-[var(--admin-bg)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {registering ? "REGISTERING…" : "REGISTER"}
@@ -215,26 +222,13 @@ export function MediaTab() {
                 <p className="mt-1 font-mono text-[9px] text-[var(--admin-text-faint)]">
                   #{item.id} · {new Date(item.created_at).toLocaleDateString()}
                 </p>
-                <div className="mt-2 flex justify-end">
-                  {confirmingDelete === item.id ? (
-                    <button onClick={() => handleDelete(item.id)} className="font-mono text-[10px] text-[var(--admin-danger)]">
-                      CONFIRM DELETE?
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => setConfirmingDelete(item.id)}
-                      onBlur={() => setConfirmingDelete(null)}
-                      className="font-mono text-[10px] text-[var(--admin-text-muted)] hover:text-[var(--admin-danger)]"
-                    >
-                      DELETE
-                    </button>
-                  )}
-                </div>
+                <div className="mt-2 flex justify-end"><button onClick={() => setConfirmingDelete(item.id)} className="font-mono text-[10px] text-[var(--admin-danger)] hover:underline">DELETE</button></div>
               </div>
             </div>
           ))}
         </div>
       )}
+      {deleteTarget && <ConfirmDialog title="Delete media file?" message={`This permanently deletes “${deleteTarget.filename}”. The API blocks deletion while a project, post, résumé, or SEO entry still uses this file.`} onConfirm={() => void handleDelete(deleteTarget.id)} onCancel={() => setConfirmingDelete(null)} />}
     </div>
   );
 }

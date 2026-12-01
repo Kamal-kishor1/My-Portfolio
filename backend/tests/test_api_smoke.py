@@ -5,6 +5,7 @@ from threading import Barrier
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy import event
 
 from app.core.config import settings
 from app.core.database import Base, engine
@@ -14,6 +15,7 @@ from app.main import app
 from app.models.user import User
 from app.models.media import Media
 from app.models.project import Project
+from app.models.blog_post import BlogPost
 from app.models.site_setting import SiteSetting
 from app.models.contact_message import ContactMessage
 from app.services.auth_service import issue_token_pair, rotate_refresh_token
@@ -68,6 +70,149 @@ def login(client: TestClient) -> str:
     return response.json()["access_token"]
 
 
+def test_temporary_client_ip_diagnostic_requires_admin_and_ignores_forwarded_header_by_default(
+    client: TestClient, monkeypatch
+):
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 0)
+    endpoint = "/api/admin/diagnostics/client-ip"
+    headers = {
+        "X-Forwarded-For": "203.0.113.7, 198.51.100.9",
+        "CF-Connecting-IP": "203.0.113.12",
+        "X-Real-IP": "203.0.113.13",
+        "Forwarded": "for=203.0.113.14;proto=https",
+        "Cookie": "private-cookie=value",
+    }
+
+    assert client.get(endpoint, headers=headers).status_code == 401
+
+    token = login(client)
+    response = client.get(
+        endpoint,
+        headers={**headers, "Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "resolved_client_ip": "testclient",
+        "x_forwarded_for": "203.0.113.7, 198.51.100.9",
+        "x_forwarded_for_entry_count": 2,
+        "cf_connecting_ip": "203.0.113.12",
+        "x_real_ip": "203.0.113.13",
+        "forwarded": "for=203.0.113.14;proto=https",
+    }
+    assert "private-cookie" not in response.text
+    assert "authorization" not in response.json()
+
+
+def test_uvicorn_proxy_middleware_can_rewrite_client_before_app_hop_setting(monkeypatch):
+    import asyncio
+
+    from starlette.requests import Request
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+    from app.core.rate_limit import get_client_ip
+
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 0)
+    observed = []
+
+    async def capture_scope(scope, receive, send):
+        observed.append((scope["client"], get_client_ip(Request(scope))))
+
+    async def probe(remote_client):
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/diagnostic-probe",
+            "raw_path": b"/diagnostic-probe",
+            "query_string": b"",
+            "headers": [(b"x-forwarded-for", b"203.0.113.66")],
+            "client": remote_client,
+            "server": ("app", 8002),
+        }
+        middleware = ProxyHeadersMiddleware(capture_scope, trusted_hosts="127.0.0.1")
+        await middleware(scope, lambda: None, lambda message: None)
+
+    asyncio.run(probe(("127.0.0.1", 51000)))
+    assert observed[-1] == (("203.0.113.66", 0), "203.0.113.66")
+
+    asyncio.run(probe(("10.20.30.40", 51000)))
+    assert observed[-1] == (("10.20.30.40", 51000), "10.20.30.40")
+
+
+def test_account_login_backoff_is_generic_and_success_resets_it(client: TestClient):
+    from datetime import datetime, timedelta, timezone
+
+    from app.models.admin_login_throttle import AdminLoginThrottle
+    from app.services.login_throttle import email_identifier
+
+    email, password = create_admin()
+    known_bad = client.post(
+        "/api/admin/auth/login",
+        headers={"CF-Connecting-IP": "198.51.100.20"},
+        json={"email": email, "password": "incorrect-password"},
+    )
+    unknown_bad = client.post(
+        "/api/admin/auth/login",
+        json={"email": "unknown-account@example.com", "password": "incorrect-password"},
+    )
+    assert known_bad.status_code == unknown_bad.status_code == 401
+    assert known_bad.json() == unknown_bad.json()
+
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        known_key = email_identifier(email)
+        unknown_key = email_identifier("unknown-account@example.com")
+        known_record = db.get(AdminLoginThrottle, known_key)
+        unknown_record = db.get(AdminLoginThrottle, unknown_key)
+        assert known_record is not None and unknown_record is not None
+        assert known_key != unknown_key
+        assert email not in known_key and "unknown-account" not in unknown_key
+        known_record.blocked_until = datetime.now(timezone.utc) + timedelta(seconds=60)
+        unknown_record.blocked_until = datetime.now(timezone.utc) + timedelta(seconds=60)
+        db.commit()
+
+    known_blocked = client.post(
+        "/api/admin/auth/login",
+        headers={"CF-Connecting-IP": "198.51.100.21"},
+        json={"email": email, "password": "incorrect-password"},
+    )
+    unknown_blocked = client.post(
+        "/api/admin/auth/login",
+        json={"email": "unknown-account@example.com", "password": "incorrect-password"},
+    )
+    assert known_blocked.status_code == unknown_blocked.status_code == 429
+    assert known_blocked.json() == unknown_blocked.json()
+    assert known_blocked.headers["retry-after"] == unknown_blocked.headers["retry-after"]
+
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        db.get(AdminLoginThrottle, known_key).blocked_until = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+
+    success = client.post("/api/admin/auth/login", json={"email": email, "password": password})
+    assert success.status_code == 200
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        assert db.get(AdminLoginThrottle, known_key) is None
+
+
+def test_request_log_contains_resolved_client_ip(client: TestClient, caplog):
+    import json
+    import logging
+
+    from app.core.logging import JsonFormatter
+
+    caplog.set_level(logging.INFO, logger="portfolio.http")
+    response = client.get("/live")
+    assert response.status_code == 200
+
+    record = next(
+        record
+        for record in caplog.records
+        if record.name == "portfolio.http" and getattr(record, "path", None) == "/live"
+    )
+    assert record.client_ip == "testclient"
+    assert json.loads(JsonFormatter().format(record))["client_ip"] == "testclient"
+
+
 def test_health_and_public_reads(client: TestClient):
     admin_email, _ = create_admin()
     health = client.get("/health")
@@ -80,37 +225,253 @@ def test_health_and_public_reads(client: TestClient):
     assert live.headers["x-frame-options"] == "DENY"
     assert live.headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert client.get("/ready").status_code == 200
-    assert client.get("/api/projects/").status_code == 200
-    assert client.get("/api/blog-posts/").status_code == 200
-    assert client.get("/api/resume/").status_code == 200
+    projects = client.get("/api/projects/")
+    posts = client.get("/api/blog-posts/")
+    resume = client.get("/api/resume/")
+    assert projects.status_code == posts.status_code == resume.status_code == 200
+    for public_response in (projects, posts, resume):
+        assert public_response.headers["cache-control"] == "public, max-age=0, must-revalidate"
+        assert public_response.headers["etag"].startswith('"')
+    assert not posts.json() or "content" not in posts.json()[0]
+    preflight = client.options(
+        "/api/projects/",
+        headers={"Origin": "http://localhost:3001", "Access-Control-Request-Method": "GET"},
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-max-age"] == "600"
     public_settings = client.get("/api/site-settings")
     assert public_settings.status_code == 200
+    assert public_settings.headers["cache-control"] == "public, max-age=0, must-revalidate"
+    assert public_settings.headers.get("etag")
     assert public_settings.json()["open_to_work_enabled"] is True
     assert public_settings.json()["open_to_work_text"] == "Open to work · Backend / AI-ML Engineer · India"
+    assert public_settings.json()["hero_eyebrow"] == "Software Engineer · Backend · AI/ML"
+    assert public_settings.json()["hero_title_line_1"] == "I build useful software."
+    assert public_settings.json()["hero_title_line_2"] == "From dependable APIs"
+    assert public_settings.json()["hero_title_line_3"] == "to intelligent applications."
+    assert public_settings.json()["hero_title_line_1_color"] == "text"
+    assert public_settings.json()["hero_title_line_2_color"] == "muted"
+    assert public_settings.json()["hero_title_line_3_color"] == "accent"
+    assert public_settings.json()["hero_proof_point"] == "Telite Systems internship · FastAPI · PostgreSQL · React · AWS EC2"
     assert set(public_settings.json()) == {
         "contact_email",
         "linkedin_url",
         "github_url",
         "open_to_work_enabled",
         "open_to_work_text",
+        "hero_eyebrow",
+        "hero_title_line_1",
+        "hero_title_line_2",
+        "hero_title_line_3",
+        "hero_title_line_1_color",
+        "hero_title_line_2_color",
+        "hero_title_line_3_color",
+        "hero_summary",
+        "hero_proof_point",
         "resume_available",
     }
     assert admin_email not in public_settings.text
 
 
+def test_health_endpoint_rate_limit_is_applied(client: TestClient):
+    query_count = 0
+    def count_queries(*_args):
+        nonlocal query_count
+        query_count += 1
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        responses = [client.get("/health") for _ in range(31)]
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+    assert all(response.status_code == 200 for response in responses[:30])
+    assert responses[30].status_code == 429
+    assert query_count == 30
+
+
+def test_homepage_content_settings_use_defaults_and_preserve_omitted_fields(client):
+    defaults = client.get("/api/site-settings").json()
+    assert defaults["hero_summary"].startswith("I'm Kamal Kishor, a software engineer")
+
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    legacy_payload = {
+        "contact_email": None,
+        "linkedin_url": None,
+        "github_url": None,
+        "open_to_work_enabled": True,
+        "open_to_work_text": "Open to work · Backend / AI-ML Engineer · India",
+    }
+    legacy_save = client.put("/api/admin/site-settings/", headers=headers, json=legacy_payload)
+    assert legacy_save.status_code == 200
+    assert legacy_save.json()["hero_eyebrow"] == defaults["hero_eyebrow"]
+
+    custom_payload = {
+        **legacy_payload,
+        "hero_eyebrow": "Backend · Applied AI",
+        "hero_title_line_1": "Build reliable services.",
+        "hero_title_line_2": "Design for failure.",
+        "hero_title_line_3": "Ship useful AI.",
+        "hero_title_line_1_color": "accent",
+        "hero_title_line_2_color": "text",
+        "hero_title_line_3_color": "muted",
+        "hero_summary": "A custom homepage summary.",
+        "hero_proof_point": "A custom proof point.",
+    }
+    custom_save = client.put("/api/admin/site-settings/", headers=headers, json=custom_payload)
+    assert custom_save.status_code == 200
+    assert custom_save.json()["hero_title_line_1_color"] == "accent"
+    public = client.get("/api/site-settings").json()
+    assert public["hero_eyebrow"] == "Backend · Applied AI"
+    assert public["hero_title_line_1"] == "Build reliable services."
+    assert public["hero_title_line_2_color"] == "text"
+    assert public["hero_summary"] == "A custom homepage summary."
+    assert public["hero_proof_point"] == "A custom proof point."
+
+    preserved = client.put("/api/admin/site-settings/", headers=headers, json=legacy_payload)
+    assert preserved.status_code == 200
+    assert preserved.json()["hero_title_line_1"] == "Build reliable services."
+    assert preserved.json()["hero_title_line_1_color"] == "accent"
+
+    invalid_color = client.put(
+        "/api/admin/site-settings/",
+        headers=headers,
+        json={**legacy_payload, "hero_title_line_1_color": "#123456"},
+    )
+    assert invalid_color.status_code == 422
+
+
 def test_health_reports_unreachable_database_without_claiming_connected(client: TestClient):
-    from app.main import health_check
+    from app.core.database import get_db
 
     class BrokenDatabase:
         def execute(self, statement):
             raise RuntimeError("database unavailable")
 
-    response = health_check(BrokenDatabase())
+    app.dependency_overrides[get_db] = lambda: BrokenDatabase()
+    try:
+        response = client.get("/health")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
     assert response.status_code == 503
-    payload = response.body.decode()
+    payload = response.text
     assert '"database":"unreachable"' in payload
     assert '"checked_at":"' in payload
     assert '"status":"ok"' not in payload
+
+
+def test_admin_overview_returns_aggregate_counts_and_compact_sections(client: TestClient):
+    token = login(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    old_paths = [
+        "/api/admin/projects/", "/api/admin/blog-posts/", "/api/admin/resume-entries/",
+        "/api/admin/contact-messages/", "/api/admin/media/", "/api/admin/seo/",
+        "/api/admin/audit-logs/?limit=8",
+    ]
+    old_query_count = 0
+    def count_old_queries(*_args):
+        nonlocal old_query_count
+        old_query_count += 1
+    event.listen(engine, "before_cursor_execute", count_old_queries)
+    try:
+        old_responses = [client.get(path, headers=headers) for path in old_paths]
+    finally:
+        event.remove(engine, "before_cursor_execute", count_old_queries)
+    assert all(response.status_code == 200 for response in old_responses)
+
+    new_query_count = 0
+    def count_new_queries(*_args):
+        nonlocal new_query_count
+        new_query_count += 1
+    event.listen(engine, "before_cursor_execute", count_new_queries)
+    try:
+        response = client.get("/api/admin/overview/", headers=headers)
+    finally:
+        event.remove(engine, "before_cursor_execute", count_new_queries)
+    assert response.status_code == 200
+    assert old_query_count == 14
+    assert new_query_count == 4
+    payload = response.json()
+    assert payload["counts"]["projects"] == 0
+    assert payload["counts"]["posts"] == 0
+    assert payload["recent_projects"] == []
+    assert isinstance(payload["activity"], list)
+
+
+def test_public_etag_revalidates_after_admin_hides_project(client: TestClient):
+    token = login(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    created = client.post(
+        "/api/admin/projects/",
+        headers=headers,
+        json={"title": "Cache validation project", "published": True, "summary": "Cache test"},
+    )
+    assert created.status_code == 201
+    initial = client.get("/api/projects/")
+    assert initial.status_code == 200
+    etag = initial.headers["etag"]
+    project_id = created.json()["id"]
+
+    edited = client.patch(f"/api/admin/projects/{project_id}", headers=headers, json={"summary": "Updated summary"})
+    assert edited.status_code == 200
+    edited_request = client.get("/api/projects/", headers={"If-None-Match": etag})
+    assert edited_request.status_code == 200
+    assert edited_request.json()[0]["summary"] == "Updated summary"
+
+    hidden = client.patch(f"/api/admin/projects/{project_id}", headers=headers, json={"published": False})
+    assert hidden.status_code == 200
+    next_request = client.get("/api/projects/", headers={"If-None-Match": edited_request.headers["etag"]})
+    assert next_request.status_code == 200
+    assert next_request.json() == []
+
+
+def test_public_blog_list_stays_summary_only_with_one_query(client: TestClient):
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        db.add_all([
+            BlogPost(title=f"Summary {index}", slug=f"summary-{index}", content="x" * 4000, published=True)
+            for index in range(3)
+        ])
+        db.commit()
+    query_count = 0
+    def count_queries(*_args):
+        nonlocal query_count
+        query_count += 1
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        response = client.get("/api/blog-posts/")
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+    assert response.status_code == 200
+    assert query_count == 1
+    assert len(response.json()) == 3
+    assert all("content" not in post for post in response.json())
+
+
+def test_admin_project_related_post_counts_use_one_joined_query(client: TestClient):
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        projects = [
+            Project(title=f"Counted project {index}", slug=f"counted-project-{index}", published=True, sort_order=index)
+            for index in range(3)
+        ]
+        db.add_all(projects)
+        db.flush()
+        db.add_all([
+            BlogPost(title=f"Linked {index}", slug=f"linked-{index}", content="Small body", project_id=projects[1].id)
+            for index in range(2)
+        ])
+        db.commit()
+    token = login(client)
+    query_count = 0
+    def count_queries(*_args):
+        nonlocal query_count
+        query_count += 1
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        response = client.get("/api/admin/projects/", headers={"Authorization": f"Bearer {token}"})
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+    assert response.status_code == 200
+    assert query_count == 2  # one auth lookup plus one grouped project/count query
+    counts = {project["slug"]: project["related_post_count"] for project in response.json()}
+    assert counts == {"counted-project-0": 0, "counted-project-1": 2, "counted-project-2": 0}
 
 
 def test_blank_badge_text_falls_back_and_disabled_setting_is_preserved(client: TestClient):
@@ -212,6 +573,176 @@ def test_admin_login_refresh_and_project_crud(client: TestClient):
     assert client.post("/api/admin/auth/logout").status_code == 200
 
 
+def test_project_post_relations_cover_visibility_and_delete(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    project_response = client.post(
+        "/api/admin/projects/",
+        headers=headers,
+        json={"title": "Related project", "slug": "related-project", "published": True},
+    )
+    empty_project_response = client.post(
+        "/api/admin/projects/",
+        headers=headers,
+        json={"title": "No posts project", "slug": "no-posts-project", "published": True},
+    )
+    hidden_project_response = client.post(
+        "/api/admin/projects/",
+        headers=headers,
+        json={"title": "Hidden project", "slug": "hidden-project", "published": False},
+    )
+    assert project_response.status_code == empty_project_response.status_code == hidden_project_response.status_code == 201
+    project_id = project_response.json()["id"]
+    hidden_project_id = hidden_project_response.json()["id"]
+
+    post_ids = {}
+    for title, slug, project_ref, published in (
+        ("First related post", "first-related-post", project_id, True),
+        ("Second related post", "second-related-post", project_id, True),
+        ("Draft related post", "draft-related-post", project_id, False),
+        ("Post to hidden project", "post-to-hidden-project", hidden_project_id, True),
+        ("Unlinked post", "unlinked-post", None, True),
+    ):
+        response = client.post(
+            "/api/admin/blog-posts/",
+            headers=headers,
+            json={"title": title, "slug": slug, "content": "Body", "published": published, "project_id": project_ref},
+        )
+        assert response.status_code == 201
+        post_ids[slug] = response.json()["id"]
+
+    detail = client.get("/api/projects/related-project")
+    assert detail.status_code == 200
+    assert [post["slug"] for post in detail.json()["related_posts"]] == ["second-related-post", "first-related-post"]
+    assert client.get("/api/projects/no-posts-project").json()["related_posts"] == []
+    assert client.get("/api/projects/hidden-project").status_code == 404
+
+    hidden_project_post = client.get("/api/blog-posts/post-to-hidden-project")
+    assert hidden_project_post.status_code == 200
+    assert hidden_project_post.json()["project_id"] is None
+    assert hidden_project_post.json()["related_project"] is None
+    assert client.get("/api/blog-posts/unlinked-post").json()["related_project"] is None
+
+    deleted = client.delete(f"/api/admin/projects/{project_id}", headers=headers)
+    assert deleted.status_code == 204
+    with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+        surviving_posts = db.query(BlogPost).filter(BlogPost.id.in_(post_ids.values())).all()
+        assert len(surviving_posts) == len(post_ids)
+        assert all(post.project_id is None for post in surviving_posts if post.id in {post_ids[slug] for slug in ("first-related-post", "second-related-post", "draft-related-post")})
+        assert all(post.project_id == hidden_project_id for post in surviving_posts if post.id == post_ids["post-to-hidden-project"])
+        assert next(post for post in surviving_posts if post.id == post_ids["unlinked-post"]).project_id is None
+
+
+def test_skill_strength_is_optional_and_publicly_visible(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    category = client.post(
+        "/api/admin/resume-entries/",
+        headers=headers,
+        json={"type": "skill", "title": "Backend", "description": "FastAPI"},
+    )
+    assert category.status_code == 201
+    skills = client.get("/api/admin/skills/", headers=headers).json()
+    skill = skills[0]["skills"][0]
+    assert skill["level"] is None
+
+    classified = client.patch(f"/api/admin/skills/{skill['id']}", headers=headers, json={"level": "strong"})
+    assert classified.status_code == 200
+    assert classified.json()["level"] == "strong"
+    public_skill = client.get("/api/skills/").json()[0]["skills"][0]
+    assert public_skill["level"] == "strong"
+
+    cleared = client.patch(f"/api/admin/skills/{skill['id']}", headers=headers, json={"level": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["level"] is None
+    assert client.patch(f"/api/admin/skills/{skill['id']}", headers=headers, json={"level": "expert"}).status_code == 422
+    assert client.patch(f"/api/admin/skills/{skill['id']}", json={"level": "basic"}).status_code == 401
+
+
+def test_skill_reorder_moves_items_and_categories_atomically(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    first = client.post(
+        "/api/admin/resume-entries/",
+        headers=headers,
+        json={"type": "skill", "title": "Languages", "description": "Python · C"},
+    )
+    second = client.post(
+        "/api/admin/resume-entries/",
+        headers=headers,
+        json={"type": "skill", "title": "Backend", "description": "FastAPI"},
+    )
+    assert first.status_code == second.status_code == 201
+    first_id, second_id = first.json()["id"], second.json()["id"]
+    categories = {category["id"]: category for category in client.get("/api/admin/skills/", headers=headers).json()}
+    python_id, c_id = [item["id"] for item in categories[first_id]["skills"]]
+    fastapi_id = categories[second_id]["skills"][0]["id"]
+
+    reordered = client.post(
+        "/api/admin/skills/reorder",
+        headers=headers,
+        json={
+            "category_ids": [second_id, first_id],
+            "categories": [
+                {"category_id": second_id, "skill_ids": [fastapi_id, python_id]},
+                {"category_id": first_id, "skill_ids": [c_id]},
+            ],
+        },
+    )
+    assert reordered.status_code == 204
+    admin_categories = client.get("/api/admin/skills/", headers=headers).json()
+    assert [category["id"] for category in sorted(admin_categories, key=lambda item: item["sort_order"])] == [second_id, first_id]
+    assert [item["name"] for item in categories[first_id]["skills"]] == ["Python", "C"]
+    updated_by_id = {category["id"]: category for category in admin_categories}
+    assert [item["name"] for item in updated_by_id[second_id]["skills"]] == ["FastAPI", "Python"]
+    assert updated_by_id[first_id]["skills"][0]["name"] == "C"
+    public_categories = client.get("/api/skills/").json()
+    assert [category["title"] for category in public_categories][:2] == ["Backend", "Languages"]
+
+
+def test_project_blog_and_resume_orders_persist_on_public_reads(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    project_ids = []
+    for title, published in (("Order one", True), ("Order hidden", False), ("Order three", True)):
+        response = client.post(
+            "/api/admin/projects/",
+            headers=headers,
+            json={"title": title, "slug": title.lower().replace(" ", "-"), "published": published},
+        )
+        assert response.status_code == 201
+        project_ids.append(response.json()["id"])
+    before_reorder = client.get("/api/projects/")
+    assert [item["title"] for item in before_reorder.json()] == ["Order one", "Order three"]
+    assert client.post("/api/admin/projects/reorder", headers=headers, json={"ids": [project_ids[2], project_ids[1], project_ids[0]]}).status_code == 204
+    after_reorder = client.get("/api/projects/", headers={"If-None-Match": before_reorder.headers["etag"]})
+    assert after_reorder.status_code == 200
+    assert [item["title"] for item in after_reorder.json()] == ["Order three", "Order one"]
+    assert [item["id"] for item in client.get("/api/admin/projects/", headers=headers).json()] == [project_ids[2], project_ids[1], project_ids[0]]
+
+    post_ids = []
+    for title, published in (("Post order one", True), ("Post order hidden", False), ("Post order three", True)):
+        response = client.post(
+            "/api/admin/blog-posts/",
+            headers=headers,
+            json={"title": title, "slug": title.lower().replace(" ", "-"), "content": "Body", "published": published},
+        )
+        assert response.status_code == 201
+        post_ids.append(response.json()["id"])
+    assert client.post("/api/admin/blog-posts/reorder", headers=headers, json={"ids": [post_ids[2], post_ids[1], post_ids[0]]}).status_code == 204
+    assert [item["title"] for item in client.get("/api/blog-posts/").json()] == ["Post order three", "Post order one"]
+    assert [item["id"] for item in client.get("/api/admin/blog-posts/", headers=headers).json()] == [post_ids[2], post_ids[1], post_ids[0]]
+
+    resume_ids = []
+    for title in ("Timeline one", "Timeline two", "Timeline three"):
+        response = client.post("/api/admin/resume-entries/", headers=headers, json={"type": "experience", "title": title})
+        assert response.status_code == 201
+        resume_ids.append(response.json()["id"])
+    assert client.post(
+        "/api/admin/resume-entries/reorder",
+        headers=headers,
+        json={"item_type": "experience", "ids": [resume_ids[2], resume_ids[0], resume_ids[1]]},
+    ).status_code == 204
+    timeline = [item["title"] for item in client.get("/api/resume/").json() if item["type"] == "experience"]
+    assert timeline == ["Timeline three", "Timeline one", "Timeline two"]
+
+
 def test_production_auth_cookie_and_origin_protection(client: TestClient, monkeypatch):
     monkeypatch.setattr(settings, "environment", "production")
     email, password = create_admin()
@@ -266,6 +797,50 @@ def test_refresh_token_can_only_be_rotated_once_concurrently(client: TestClient)
 
     assert results.count("rotated") == 1
     assert results.count(401) == 1
+
+
+def test_blog_summary_tags_reading_time_and_publish_date(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    body = '---\ntags: ["Backend", "Reliability"]\n---\n\n# Example title\n\nA readable opening paragraph with useful context.\n\n## Details\nMore text.'
+    created = client.post(
+        "/api/admin/blog-posts/",
+        headers=headers,
+        json={"title": "Example title", "content": body},
+    )
+    assert created.status_code == 201
+    post = created.json()
+    assert post["summary"] is None
+    assert post["published_at"] is None
+
+    published = client.patch(
+        f"/api/admin/blog-posts/{post['id']}", headers=headers, json={"published": True}
+    ).json()
+    assert published["published_at"] is not None
+    item = next(row for row in client.get("/api/blog-posts/").json() if row["slug"] == post["slug"])
+    assert item["summary"] == "A readable opening paragraph with useful context."
+    assert item["tags"] == ["Backend", "Reliability"]
+    assert item["reading_time_minutes"] == 1
+    assert "content" not in item
+
+    updated = client.patch(
+        f"/api/admin/blog-posts/{post['id']}", headers=headers, json={"summary": "A chosen excerpt."}
+    )
+    assert updated.json()["summary"] == "A chosen excerpt."
+    item = next(row for row in client.get("/api/blog-posts/").json() if row["slug"] == post["slug"])
+    assert item["summary"] == "A chosen excerpt."
+    assert "content" not in item
+
+    empty_metadata = client.post(
+        "/api/admin/blog-posts/",
+        headers=headers,
+        json={"title": "No metadata", "content": "# No metadata\n\nFirst paragraph without a cover, summary, or tags."},
+    ).json()
+    client.patch(f"/api/admin/blog-posts/{empty_metadata['id']}", headers=headers, json={"published": True})
+    item = next(row for row in client.get("/api/blog-posts/").json() if row["slug"] == empty_metadata["slug"])
+    assert item["summary"] == "First paragraph without a cover, summary, or tags."
+    assert item["tags"] == []
+    assert item["cover_image_url"] is None
+    assert "content" not in item
 
 
 def test_admin_blog_resume_and_seo_crud_are_audited(client: TestClient):
@@ -451,14 +1026,21 @@ def test_contact_notification_dry_run_never_sends(monkeypatch, caplog):
     assert "attempted in dry-run mode; no email was sent" in caplog.text
 
 
-def test_production_startup_warns_when_resend_key_is_missing(monkeypatch, caplog):
+def test_production_startup_logs_missing_resend_key_at_debug(monkeypatch, caplog):
+    import logging
+
     from app.main import warn_about_missing_production_email_configuration
 
+    caplog.set_level(logging.DEBUG, logger="portfolio.http")
     monkeypatch.setattr(settings, "environment", "production")
     monkeypatch.setattr(settings, "resend_api_key", SecretStr(""))
     warn_about_missing_production_email_configuration()
 
     assert "RESEND_API_KEY is missing in production" in caplog.text
+    assert any(
+        record.levelno == logging.DEBUG and "RESEND_API_KEY is missing in production" in record.message
+        for record in caplog.records
+    )
 
 
 def test_admin_site_settings_and_resume_media_delete_safety(client: TestClient, monkeypatch):
@@ -492,20 +1074,49 @@ def test_admin_site_settings_and_resume_media_delete_safety(client: TestClient, 
     assert client.get("/api/site-settings").json()["contact_email"] == "kamalpandey12345coc@gmail.com"
 
     signed_urls = []
+    from io import BytesIO
+    monkeypatch.setattr("app.routers.public.resume.stream_object", lambda key: {"Body": BytesIO(b"%PDF-test"), "ContentLength": 9, "ETag": '"pdf-etag"'})
+    monkeypatch.setattr("app.routers.public.resume.head_object", lambda key: {"ContentLength": 9, "ETag": '"pdf-etag"'})
 
-    def fake_presigned_download_url(key: str, filename: str | None = None) -> str:
-        signed_urls.append((key, filename))
+    def fake_presigned_download_url(key: str, filename: str | None = None, inline: bool = False) -> str:
+        signed_urls.append((key, filename, inline))
         return "https://storage.example/signed-resume"
 
     monkeypatch.setattr("app.routers.public.resume.presigned_download_url", fake_presigned_download_url)
     download = client.get("/api/resume/download", follow_redirects=False)
     assert download.status_code == 302
     assert download.headers["location"] == "https://storage.example/signed-resume"
-    assert signed_urls == [("portfolio/resume.pdf", "Kamal_Kishor_Resume.pdf")]
+    assert signed_urls == [("portfolio/resume.pdf", "Kamal_Kishor_Resume.pdf", False)]
+    preview = client.get("/api/resume/preview", headers={"Origin": "http://localhost:3001"})
+    assert preview.status_code == 200
+    assert preview.content == b"%PDF-test"
+    assert preview.headers["content-type"] == "application/pdf"
+    assert preview.headers["content-disposition"].startswith("inline;")
+    assert preview.headers["etag"] == '"pdf-etag"'
+    assert "X-Frame-Options" not in preview.headers
+    assert "http://localhost:3001" in preview.headers["content-security-policy"]
+    assert preview.headers["access-control-allow-origin"] == "http://localhost:3001"
+    assert client.get("/health").headers["x-frame-options"] == "DENY"
+    preview_head = client.head("/api/resume/preview", headers={"Origin": "http://localhost:3001"})
+    assert preview_head.status_code == 200
+    assert preview_head.headers["content-type"] == "application/pdf"
+    assert preview_head.headers["content-disposition"].startswith("inline;")
+    assert preview_head.headers["etag"] == '"pdf-etag"'
+    assert preview_head.headers["cache-control"] == "private, no-store"
+    assert "X-Frame-Options" not in preview_head.headers
+    assert "frame-ancestors 'self' http://localhost:3001" in preview_head.headers["content-security-policy"]
+    assert preview_head.headers["access-control-allow-origin"] == "http://localhost:3001"
+
+    from botocore.exceptions import ClientError
+    monkeypatch.setattr("app.routers.public.resume.stream_object", lambda key: (_ for _ in ()).throw(ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")))
+    assert client.get("/api/resume/preview").status_code == 404
+    monkeypatch.setattr("app.routers.public.resume.stream_object", lambda key: (_ for _ in ()).throw(RuntimeError("storage down")))
+    assert client.get("/api/resume/preview").status_code == 503
 
     assert client.delete(f"/api/admin/media/{media_id}", headers=headers).status_code == 204
     assert client.get("/api/site-settings").json()["resume_available"] is False
     assert client.get("/api/resume/download").status_code == 404
+    assert client.get("/api/resume/preview").status_code == 404
 
 
 def test_resume_pdf_upload_select_download_clear_delete_and_validation(client: TestClient, monkeypatch):
@@ -544,6 +1155,7 @@ def test_resume_pdf_upload_select_download_clear_delete_and_validation(client: T
         "/api/admin/media/upload",
         headers=headers,
         files={"file": ("Kamal_Kishor_Resume.pdf", pdf_body, "application/pdf")},
+        data={"alt_text": "Résumé document"},
     )
     assert upload.status_code == 201
     pdf_id = upload.json()["id"]
@@ -552,7 +1164,7 @@ def test_resume_pdf_upload_select_download_clear_delete_and_validation(client: T
     non_pdf = client.post(
         "/api/admin/media/",
         headers=headers,
-        json={"filename": "not-resume.txt", "url": "https://files.local.test/not-resume.txt"},
+        json={"filename": "not-resume.txt", "url": "https://files.local.test/not-resume.txt", "alt_text": "Not a résumé"},
     )
     assert non_pdf.status_code == 201
 
@@ -593,7 +1205,21 @@ def test_resume_pdf_upload_select_download_clear_delete_and_validation(client: T
     public_settings = client.get("/api/site-settings")
     assert public_settings.status_code == 200
     assert set(public_settings.json()) == {
-        "contact_email", "linkedin_url", "github_url", "open_to_work_enabled", "open_to_work_text", "resume_available"
+        "contact_email",
+        "linkedin_url",
+        "github_url",
+        "open_to_work_enabled",
+        "open_to_work_text",
+        "hero_eyebrow",
+        "hero_title_line_1",
+        "hero_title_line_2",
+        "hero_title_line_3",
+        "hero_title_line_1_color",
+        "hero_title_line_2_color",
+        "hero_title_line_3_color",
+        "hero_summary",
+        "hero_proof_point",
+        "resume_available",
     }
     assert "smoke-admin@example.com" not in public_settings.text
 
@@ -602,6 +1228,15 @@ def test_resume_pdf_upload_select_download_clear_delete_and_validation(client: T
     assert "response-content-disposition=" in download.headers["location"]
     assert "Kamal_Kishor_Resume.pdf" in download.headers["location"]
     assert signed_parameters[-1][0] == "get_object"
+    assert signed_parameters[-1][1]["ResponseContentDisposition"] == 'attachment; filename="Kamal_Kishor_Resume.pdf"'
+    from io import BytesIO
+    monkeypatch.setattr("app.routers.public.resume.stream_object", lambda key: {"Body": BytesIO(pdf_body), "ContentLength": len(pdf_body)})
+    monkeypatch.setattr("app.routers.public.resume.head_object", lambda key: {"ContentLength": len(pdf_body)})
+    preview = client.get("/api/resume/preview", follow_redirects=False)
+    assert preview.status_code == 200
+    assert preview.content == pdf_body
+    assert preview.headers["content-type"] == "application/pdf"
+    assert preview.headers["content-disposition"].startswith("inline;")
     assert signed_parameters[-1][1]["ResponseContentDisposition"] == 'attachment; filename="Kamal_Kishor_Resume.pdf"'
 
     cleared = client.put(
@@ -680,6 +1315,7 @@ def test_media_upload_validation_and_storage(client: TestClient, monkeypatch):
         "/api/admin/media/upload",
         headers=headers,
         files={"file": ("fake.png", b"not an image", "image/png")},
+        data={"alt_text": "Invalid image"},
     )
     assert rejected.status_code == 415
 
@@ -688,6 +1324,7 @@ def test_media_upload_validation_and_storage(client: TestClient, monkeypatch):
         "/api/admin/media/upload",
         headers=headers,
         files={"file": ("large.png", b"\x89PNG\r\n\x1a\nX", "image/png")},
+        data={"alt_text": "Large image"},
     )
     assert oversized.status_code == 413
 
@@ -700,8 +1337,19 @@ def test_media_upload_validation_and_storage(client: TestClient, monkeypatch):
         "/api/admin/media/upload",
         headers=headers,
         files={"file": ("valid.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        data={"alt_text": "Valid image"},
     )
     assert storage_failure.status_code == 502
+
+
+def test_new_registered_media_requires_nonempty_alt_text(client: TestClient):
+    headers = {"Authorization": f"Bearer {login(client)}"}
+    endpoint = "/api/admin/media/"
+    assert client.post(endpoint, headers=headers, json={"filename": "image.png", "url": "https://cdn.test/image.png"}).status_code == 422
+    assert client.post(endpoint, headers=headers, json={"filename": "image.png", "url": "https://cdn.test/image.png", "alt_text": "   "}).status_code == 422
+    created = client.post(endpoint, headers=headers, json={"filename": "image.png", "url": "https://cdn.test/image.png", "alt_text": "Portfolio portrait"})
+    assert created.status_code == 201
+    assert created.json()["alt_text"] == "Portfolio portrait"
 
 
 def test_media_in_use_cannot_be_deleted(client: TestClient):

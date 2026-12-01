@@ -18,7 +18,6 @@ export interface ResumeEntryInput {
   description: string | null;
   start_date: string | null;
   end_date: string | null;
-  sort_order: number;
 }
 
 export const EMPTY_RESUME_INPUT: ResumeEntryInput = {
@@ -28,5 +27,4 @@ export const EMPTY_RESUME_INPUT: ResumeEntryInput = {
   description: null,
   start_date: null,
   end_date: null,
-  sort_order: 0,
 };

@@ -25,7 +25,8 @@ services:
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
       CONTACT_NOTIFICATION_TO: ${CONTACT_NOTIFICATION_TO:-}
       CONTACT_NOTIFICATION_DRY_RUN: ${CONTACT_NOTIFICATION_DRY_RUN:-false}
-      TRUST_CLOUDFLARE_CLIENT_IP: ${TRUST_CLOUDFLARE_CLIENT_IP:-false}
+      # Enable only after confirming the Cloudflare edge overwrites incoming CF-Connecting-IP.
+      TRUST_CLOUDFLARE_CLIENT_IP: "false"
     expose:
       - "8002"
     ports:

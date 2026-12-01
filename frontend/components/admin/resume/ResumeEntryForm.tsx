@@ -30,7 +30,6 @@ export function ResumeEntryForm({
           description: entry.description,
           start_date: entry.start_date,
           end_date: entry.end_date,
-          sort_order: entry.sort_order,
         }
       : emptyInput
   );
@@ -49,7 +48,6 @@ export function ResumeEntryForm({
             description: entry.description,
             start_date: entry.start_date,
             end_date: entry.end_date,
-            sort_order: entry.sort_order,
           }
           : emptyInput
     );
@@ -106,15 +104,8 @@ export function ResumeEntryForm({
               <TextField label="ROLE / DEGREE" value={input.title} onChange={(v) => set("title", v)} required />
             </div>
 
-            {/* Row 2 (Sort Order & Type instead of Location/Category as per current schema) */}
+            {/* Category type is selected here; row order is managed from the list. */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <TextField
-                label="SORT ORDER"
-                type="number"
-                value={String(input.sort_order)}
-                onChange={(v) => set("sort_order", Number(v) || 0)}
-                min="0"
-              />
               {(!allowedTypes || allowedTypes.length > 1) && <label className="block w-full">
                 <span className="admin-modal-label mb-1.5 flex font-mono text-xs font-semibold uppercase tracking-wider">
                   CATEGORY (TYPE)

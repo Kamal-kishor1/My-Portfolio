@@ -50,5 +50,6 @@ services:
         sync: false
       - key: CONTACT_NOTIFICATION_DRY_RUN
         value: "false"
+      # Enable only after confirming the Cloudflare edge overwrites incoming CF-Connecting-IP.
       - key: TRUST_CLOUDFLARE_CLIENT_IP
-        value: "true"
+        value: "false"

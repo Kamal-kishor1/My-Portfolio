@@ -1,13 +1,21 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class MediaCreate(BaseModel):
     filename: str
     url: str
-    alt_text: Optional[str] = Field(default=None, max_length=500)
+    alt_text: str = Field(min_length=1, max_length=500)
+
+    @field_validator("alt_text")
+    @classmethod
+    def validate_alt_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Alt text is required for new media.")
+        return value
 
 
 class MediaOut(BaseModel):

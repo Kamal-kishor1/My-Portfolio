@@ -5,6 +5,7 @@ from app.core.database import get_db
 from app.models.user import User
 from app.dependencies.auth import require_role
 from app.schemas.blog_post import BlogPostCreate, BlogPostUpdate, BlogPostOut, BlogPostListItem
+from app.schemas.ordering import ReorderItems
 from app.services import blog_post_service
 from app.services.admin_audit import record_admin_action
 
@@ -14,7 +15,14 @@ _require_editor = require_role("admin", "editor")
 
 @router.get("/", response_model=list[BlogPostListItem])
 def list_all_posts(db: Session = Depends(get_db), current_user: User = Depends(_require_editor)):
-    return blog_post_service.list_posts(db, published_only=False)
+    return blog_post_service.list_post_summaries(db, published_only=False)
+
+
+@router.post("/reorder", status_code=status.HTTP_204_NO_CONTENT)
+def reorder_posts(payload: ReorderItems, db: Session = Depends(get_db), current_user: User = Depends(_require_editor)):
+    blog_post_service.reorder_posts(db, payload.ids)
+    record_admin_action(db, current_user, "reorder", "blog_post", "all")
+    db.commit()
 
 
 @router.get("/{post_id}", response_model=BlogPostOut)

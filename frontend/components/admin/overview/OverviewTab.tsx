@@ -2,15 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { listProjects } from "@/lib/api/projects";
-import { listPosts } from "@/lib/api/blogPosts";
-import { listResumeEntries } from "@/lib/api/resumeEntries";
-import { listMessages } from "@/lib/api/contactMessages";
-import { listMedia } from "@/lib/api/media";
-import { listSeoMeta } from "@/lib/api/seoMeta";
-import type { Project } from "@/types/project";
-import type { BlogPostSummary } from "@/types/blogPost";
-import type { ContactMessage } from "@/types/contactMessage";
+import { getAdminOverview, type AdminOverview } from "@/lib/api/adminOverview";
 import { StatusBadge } from "../StatusBadge";
 import { HealthPanel } from "./HealthPanel";
 import { Skeleton } from "../Skeleton";
@@ -18,21 +10,6 @@ import { Skeleton } from "../Skeleton";
 import { Plus, FileText, Mail } from "lucide-react";
 
 export type TabId = "overview" | "projects" | "blog" | "resume" | "timeline" | "skills" | "profile" | "media" | "messages" | "seo" | "settings";
-
-interface DashboardData {
-  projects: Project[];
-  posts: BlogPostSummary[];
-  resumeCount: number;
-  messages: ContactMessage[];
-  mediaCount: number;
-  seoCount: number;
-}
-
-interface ActivityItem {
-  id: string;
-  label: string;
-  timestamp: string;
-}
 
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -47,7 +24,7 @@ function timeAgo(iso: string): string {
 
 export function OverviewTab({ onNavigate }: { onNavigate: (tab: TabId) => void }) {
   const { user } = useAuth();
-  const [data, setData] = useState<DashboardData | null>(null);
+  const [data, setData] = useState<AdminOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,28 +35,9 @@ export function OverviewTab({ onNavigate }: { onNavigate: (tab: TabId) => void }
       setLoading(true);
       setError(null);
       try {
-        // All figures below are derived client-side from the existing list
-        // endpoints — there is no dedicated dashboard/stats endpoint on the
-        // backend. Six calls on every Overview visit is acceptable for an
-        // admin-only, low-traffic dashboard; revisit if this tab is hit
-        // frequently and the lists grow large.
-        const [projects, posts, resume, messages, media, seo] = await Promise.all([
-          listProjects(),
-          listPosts(),
-          listResumeEntries(),
-          listMessages(),
-          listMedia(),
-          listSeoMeta(),
-        ]);
+        const overview = await getAdminOverview();
         if (cancelled) return;
-        setData({
-          projects,
-          posts,
-          resumeCount: resume.length,
-          messages,
-          mediaCount: media.length,
-          seoCount: seo.length,
-        });
+        setData(overview);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Failed to load dashboard data.");
@@ -93,7 +51,7 @@ export function OverviewTab({ onNavigate }: { onNavigate: (tab: TabId) => void }
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [user?.role]);
 
   if (loading) {
     return (
@@ -176,35 +134,14 @@ export function OverviewTab({ onNavigate }: { onNavigate: (tab: TabId) => void }
     );
   }
 
-  const publishedProjects = data.projects.filter((p) => p.published).length;
-  const draftProjects = data.projects.length - publishedProjects;
-  const publishedPosts = data.posts.filter((p) => p.published).length;
-  const draftPosts = data.posts.length - publishedPosts;
-  const unreadMessages = data.messages.filter((m) => !m.is_read).length;
+  const { counts } = data;
+  const draftProjects = counts.projects - counts.published_projects;
+  const draftPosts = counts.posts - counts.published_posts;
+  const unreadMessages = counts.unread_messages;
 
-  const recentProjects = [...data.projects]
-    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-    .slice(0, 5);
+  const recentProjects = data.recent_projects;
 
-  const activity: ActivityItem[] = [
-    ...data.projects.map((p) => ({
-      id: `project-${p.id}`,
-      label: `Project "${p.title.trim()}" ${p.published ? "published" : "updated"}`,
-      timestamp: p.updated_at,
-    })),
-    ...data.posts.map((p) => ({
-      id: `post-${p.id}`,
-      label: `Blog post "${p.title.trim()}" ${p.published ? "published" : "updated"}`,
-      timestamp: p.updated_at,
-    })),
-    ...data.messages.map((m) => ({
-      id: `message-${m.id}`,
-      label: `New message from ${m.name.trim()}`,
-      timestamp: m.created_at,
-    })),
-  ]
-    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-    .slice(0, 8);
+  const activity = data.activity;
 
   return (
     <div className="mx-auto max-w-7xl space-y-10">
@@ -217,16 +154,17 @@ export function OverviewTab({ onNavigate }: { onNavigate: (tab: TabId) => void }
 
       {/* Metrics */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard label="PROJECTS" value={data.projects.length} sub={`${publishedProjects} published · ${draftProjects} draft`} />
-        <StatCard label="BLOG POSTS" value={data.posts.length} sub={`${publishedPosts} published · ${draftPosts} draft`} />
+        <StatCard label="PROJECTS" value={counts.projects} sub={`${counts.published_projects} published · ${draftProjects} draft`} onClick={() => onNavigate("projects")} />
+        <StatCard label="BLOG POSTS" value={counts.posts} sub={`${counts.published_posts} published · ${draftPosts} draft`} onClick={() => onNavigate("blog")} />
         <StatCard
           label="MESSAGES"
-          value={data.messages.length}
+          value={counts.messages}
           sub={unreadMessages > 0 ? `${unreadMessages} unread` : "all read"}
           highlight={unreadMessages > 0}
+          onClick={() => onNavigate("messages")}
         />
-        <StatCard label="MEDIA FILES" value={data.mediaCount} />
-        <StatCard label="RESUME ENTRIES" value={data.resumeCount} />
+        <StatCard label="MEDIA FILES" value={counts.media} onClick={() => onNavigate("media")} />
+        <StatCard label="RESUME ENTRIES" value={counts.resume_entries} onClick={() => onNavigate("resume")} />
       </div>
 
       {/* Lower Grid Structure: 3 columns */}
@@ -310,18 +248,15 @@ export function OverviewTab({ onNavigate }: { onNavigate: (tab: TabId) => void }
                       key={a.id}
                       className="flex items-center justify-between gap-4 border-b border-[var(--admin-border)] px-5 py-4 font-mono text-xs transition-colors duration-200 last:border-0 hover:bg-[var(--admin-surface-hover)]"
                     >
-                      <span className="truncate text-[var(--admin-text)]">{a.label}</span>
+                      <span className="min-w-0 truncate text-[var(--admin-text)]"><span>{a.action} {a.entity_type} #{a.entity_id}</span><span className="block truncate text-[10px] text-[var(--admin-text-muted)]">{a.actor_email ?? "Unknown actor"}</span></span>
                       <span className="shrink-0 whitespace-nowrap font-medium text-[var(--admin-text-muted)]">
-                        {timeAgo(a.timestamp)}
+                        {timeAgo(a.created_at)}
                       </span>
                     </div>
                   ))}
                 </div>
               )}
             </div>
-            <p className="mt-3 font-mono text-[10px] text-[var(--admin-text-muted)]">
-              Approximate — derived from recent update timestamps, not a real audit log.
-            </p>
           </div>
 
           <div className="flex flex-col">
@@ -339,24 +274,24 @@ function StatCard({
   value,
   sub,
   highlight,
+  onClick,
 }: {
   label: string;
   value: number;
   sub?: string;
   highlight?: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div
-      className={`flex flex-col rounded-lg border p-6 shadow-sm transition-all duration-200 ${
+    <button type="button" onClick={onClick} className={`flex w-full flex-col rounded-lg border p-6 text-left shadow-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-accent)] ${
         highlight 
           ? "border-[var(--admin-accent)]/40 bg-[var(--admin-accent)]/5 hover:border-[var(--admin-accent)]/60" 
           : "border-[var(--admin-border)] bg-[var(--admin-surface)] hover:border-[var(--admin-border-strong)]"
-      }`}
-    >
+      }`}>
       <p className="font-mono text-[11px] font-bold tracking-[0.2em] text-[var(--admin-text)]/90">{label}</p>
       <p className="mt-3 font-mono text-3xl font-bold text-[var(--admin-text)]">{value}</p>
       {sub && <p className="mt-auto pt-4 font-mono text-[10px] font-medium text-[var(--admin-text-muted)]">{sub}</p>}
-    </div>
+    </button>
   );
 }
 

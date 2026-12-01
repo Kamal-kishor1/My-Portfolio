@@ -1,76 +1,43 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getResume, getSiteSettings, getResumeDownloadUrl, type ResumeEntry } from "../../lib/api";
+import { getResumeDownloadUrl, getResumePreviewUrl, getSiteSettings } from "../../lib/api";
 import PageMeta from "../PageMeta";
-function formatRange(entry: ResumeEntry) { if (!entry.start_date) return null; return `${entry.start_date.slice(0, 7)} → ${entry.end_date ? entry.end_date.slice(0, 7) : "present"}`; }
-function Section({ title, entries }: { title: string; entries: ResumeEntry[] }) {
-  if (!entries.length) return null;
 
-  return (
-    <section className="mb-14">
-      <h2 className="mb-6 font-mono text-sm uppercase tracking-widest text-[var(--color-text-muted)]">{title}</h2>
-      <div className="space-y-8">
-        {entries.map((entry) => {
-          const bullets = (entry.description ?? "")
-            .split(/;\s*/)
-            .map((item) => item.trim().replace(/[.]$/, ""))
-            .filter(Boolean);
-
-          return (
-            <div key={entry.id} className="flex gap-4">
-              <div className="w-12 shrink-0 pt-1 font-mono text-xs text-[var(--color-accent)]">
-                {String(entry.sort_order).padStart(2, "0")}
-              </div>
-              <div>
-                <h3 className="font-medium">{entry.title}</h3>
-                {entry.organization && <p className="text-sm text-[var(--color-text-muted)]">{entry.organization}</p>}
-                {formatRange(entry) && <p className="mt-1 font-mono text-xs text-[var(--color-amber)]">{formatRange(entry)}</p>}
-                {entry.description && entry.type === "experience" ? (
-                  <ul className="mt-3 space-y-2">
-                    {bullets.map((bullet, index) => (
-                      <li key={`${entry.id}-${index}`} className="flex gap-3 text-sm leading-relaxed text-[var(--color-text-muted)]">
-                        <span className="mt-0.5 text-[var(--color-status-live)]" aria-hidden="true">✦</span>
-                        <span>{bullet}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : entry.description ? (
-                  <p className="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)]">{entry.description}</p>
-                ) : null}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
 export default function Resume() {
-  const [entries, setEntries] = useState<ResumeEntry[]>([]);
-  const [resumeAvailable, setResumeAvailable] = useState<boolean | null>(null);
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [previewReady, setPreviewReady] = useState<boolean | null>(null);
 
   useEffect(() => {
-    getResume().then(setEntries).catch(() => setEntries([]));
-    getSiteSettings().then((settings) => setResumeAvailable(settings.resume_available)).catch(() => setResumeAvailable(false));
+    let active = true;
+    getSiteSettings().then(async (settings) => {
+      if (!active) return;
+      setAvailable(settings.resume_available);
+      if (!settings.resume_available) { setPreviewReady(false); return; }
+      try {
+        const response = await fetch(getResumePreviewUrl(), { method: "HEAD", cache: "no-store" });
+        if (active) setPreviewReady(response.ok && response.headers.get("content-type")?.includes("application/pdf") === true);
+      } catch {
+        if (active) setPreviewReady(false);
+      }
+    }).catch(() => { if (active) { setAvailable(false); setPreviewReady(false); } });
+    return () => { active = false; };
   }, []);
 
   return <>
-    <PageMeta title="Résumé — Kamal Kishor" description="Experience, education, and technical skills of Kamal Kishor, Software Engineer."/>
-    <div className="mx-auto max-w-3xl px-6 py-16">
-      <section className="mb-12">
-        <p className="mb-2 font-mono text-sm text-[var(--color-status-live)]">Experience · Education · Skills</p>
-        <h1 className="mb-6 font-mono text-3xl font-semibold tracking-tight">Résumé</h1>
-        <div className="flex flex-wrap items-center gap-3 font-mono text-sm" aria-busy={resumeAvailable === null}>
-          {resumeAvailable === true ? <>
-            <a href={getResumeDownloadUrl()} className="rounded-sm bg-[var(--color-accent)] px-4 py-2 font-medium text-[var(--color-bg)] transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">Download PDF</a>
-            <Link to="/contact" className="rounded-sm border border-[var(--color-border)] px-4 py-2 transition-colors hover:border-[var(--color-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">Contact me</Link>
-          </> : resumeAvailable === false ? <>
-            <Link to="/contact" className="rounded-sm border border-[var(--color-border)] px-4 py-2 transition-colors hover:border-[var(--color-accent)]">Contact me</Link>
-            <p className="basis-full text-xs leading-relaxed text-[var(--color-text-muted)]">Résumé PDF is currently unavailable. Please contact me by email.</p>
-          </> : <span className="h-10" aria-hidden="true" />}
+    <PageMeta title="Résumé — Kamal Kishor" description="Preview or download Kamal Kishor’s résumé. Explore separate pages for experience and technical skills." />
+    <main className="mx-auto max-w-5xl px-6 py-12 sm:py-16">
+      <header className="mb-8 flex flex-wrap items-end justify-between gap-5">
+        <div>
+          <p className="mb-3 font-mono text-sm text-[var(--color-text-muted)]">Experience · Education · Skills</p>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Résumé</h1>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--color-text-muted)]">The résumé PDF is shown below. Detailed <Link className="text-[var(--color-accent)] underline" to="/experience">experience</Link> and <Link className="text-[var(--color-accent)] underline" to="/skills">skills</Link> remain available on their own pages.</p>
         </div>
-      </section>
-      {entries.length === 0 ? <p className="text-sm text-[var(--color-text-muted)]">Résumé details are being updated. Please check back soon.</p> : <><Section title="Experience" entries={entries.filter(e => e.type === "experience")}/><Section title="Education" entries={entries.filter(e => e.type === "education")}/><Section title="Technical Skills" entries={entries.filter(e => e.type === "skill")}/></>}
-    </div>
+        {available && <a href={getResumeDownloadUrl()} className="inline-flex rounded-sm bg-[var(--color-accent)] px-4 py-2 font-medium text-[var(--color-bg)] transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">Download PDF</a>}
+      </header>
+      {available === null || (available && previewReady === null) ? <div className="min-h-[70vh] animate-pulse rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]" aria-label="Loading résumé preview" /> : available && previewReady ? <>
+        <iframe title="Kamal Kishor résumé PDF preview" src={getResumePreviewUrl()} className="hidden h-[80vh] min-h-[70vh] w-full rounded-lg border border-[var(--color-border)] bg-white sm:block" />
+        <p className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-sm text-[var(--color-text-muted)] sm:hidden">PDF preview may not work on this screen. Use Download PDF to view the résumé.</p>
+      </> : <section className="rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-8"><h2 className="text-xl font-semibold">Preview unavailable</h2><p className="mt-2 text-sm text-[var(--color-text-muted)]">The PDF preview could not be reached. Use Download PDF if it is available, or browse <Link className="text-[var(--color-accent)] underline" to="/experience">experience</Link> and <Link className="text-[var(--color-accent)] underline" to="/skills">skills</Link>.</p>{available && <a href={getResumeDownloadUrl()} className="mt-5 inline-flex rounded-sm bg-[var(--color-accent)] px-4 py-2 font-medium text-[var(--color-bg)]">Download PDF</a>}</section>}
+    </main>
   </>;
 }

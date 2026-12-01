@@ -2,14 +2,14 @@
 
 import { useTheme } from "./ThemeProvider";
 
-export function ThemeToggle() {
+export function ThemeToggle({ className = "" }: { className?: string }) {
   const { theme, toggle } = useTheme();
   const isDark = theme === "dark";
 
   return (
     <button
       onClick={toggle}
-      className="inline-flex items-center justify-center h-8 w-8 rounded-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+      className={`inline-flex h-8 w-8 items-center justify-center rounded-sm text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${className}`}
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       title={isDark ? "Switch to light mode" : "Switch to dark mode"}
     >

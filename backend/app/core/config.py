@@ -38,7 +38,14 @@ class Settings(BaseSettings):
     resend_from_email: str = ""
     contact_notification_to: str = ""
     contact_notification_dry_run: bool = False
-    trust_cloudflare_client_ip: bool = False
+    trusted_proxy_hops: int = 0
+
+    @field_validator("trusted_proxy_hops")
+    @classmethod
+    def validate_trusted_proxy_hops(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("TRUSTED_PROXY_HOPS must be zero or greater")
+        return value
 
     # CORS origins supplied as a comma-separated ALLOWED_ORIGINS value.
     allowed_origins: str = "http://localhost:3001,http://127.0.0.1:3001,http://localhost:3000"

@@ -4,20 +4,24 @@ import { useEffect, useState } from "react";
 import type { ContactMessage } from "@/types/contactMessage";
 import { deleteMessage, listMessages, markMessageRead } from "@/lib/api/contactMessages";
 import { Skeleton } from "../Skeleton";
+import { ConfirmDialog } from "../ConfirmDialog";
 
-export function MessagesTab() {
+export function MessagesTab({ onUnreadCountChange }: { onUnreadCountChange?: (count: number) => void }) {
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
+  const deleteTarget = messages.find((message) => message.id === confirmingDelete) ?? null;
 
   async function refresh() {
     setLoading(true);
     setError(null);
     try {
       const data = await listMessages();
-      setMessages(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
+      const sorted = data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      setMessages(sorted);
+      onUnreadCountChange?.(sorted.filter((message) => !message.is_read).length);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load messages.");
     } finally {
@@ -31,7 +35,9 @@ export function MessagesTab() {
       try {
         const data = await listMessages();
         if (cancelled) return;
-        setMessages(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
+        const sorted = data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        setMessages(sorted);
+        onUnreadCountChange?.(sorted.filter((message) => !message.is_read).length);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load messages.");
       } finally {
@@ -42,7 +48,7 @@ export function MessagesTab() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onUnreadCountChange]);
 
   async function toggleExpand(msg: ContactMessage) {
     const opening = expanded !== msg.id;
@@ -50,7 +56,9 @@ export function MessagesTab() {
     if (opening && !msg.is_read) {
       try {
         const updated = await markMessageRead(msg.id);
-        setMessages((prev) => prev.map((m) => (m.id === msg.id ? updated : m)));
+        const nextMessages = messages.map((message) => (message.id === msg.id ? updated : message));
+        setMessages(nextMessages);
+        onUnreadCountChange?.(nextMessages.filter((message) => !message.is_read).length);
       } catch {
         // non-critical — don't block reading the message over this
       }
@@ -138,19 +146,7 @@ export function MessagesTab() {
                     >
                       REPLY
                     </a>
-                    {confirmingDelete === msg.id ? (
-                      <button onClick={() => handleDelete(msg.id)} className="text-[var(--admin-danger)]">
-                        CONFIRM DELETE?
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => setConfirmingDelete(msg.id)}
-                        onBlur={() => setConfirmingDelete(null)}
-                        className="text-[var(--admin-text-muted)] hover:text-[var(--admin-danger)]"
-                      >
-                        DELETE
-                      </button>
-                    )}
+                    <button onClick={() => setConfirmingDelete(msg.id)} className="text-[var(--admin-danger)] hover:underline">DELETE</button>
                   </div>
                 </div>
               )}
@@ -158,6 +154,7 @@ export function MessagesTab() {
           ))}
         </div>
       )}
+      {deleteTarget && <ConfirmDialog title="Delete message?" message={`This permanently deletes the message from “${deleteTarget.name}”. This cannot be undone.`} onConfirm={() => void handleDelete(deleteTarget.id)} onCancel={() => setConfirmingDelete(null)} />}
     </div>
   );
 }

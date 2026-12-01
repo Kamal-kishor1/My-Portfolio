@@ -34,12 +34,12 @@ Set only the variables needed by each service. Values are intentionally omitted 
 
 | Service | Variable names |
 | --- | --- |
-| Backend API | `ENVIRONMENT`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `JWT_SECRET_KEY`, `SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ALLOWED_ORIGINS`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_PUBLIC_ENDPOINT_URL_S3` (optional), `AWS_REGION`, `NEON_STORAGE_BUCKET`, `LOGIN_RATE_LIMIT`, `CONTACT_RATE_LIMIT`, `ANALYTICS_RATE_LIMIT`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `CONTACT_NOTIFICATION_TO`, `CONTACT_NOTIFICATION_DRY_RUN`, `TRUST_CLOUDFLARE_CLIENT_IP` |
+| Backend API | `ENVIRONMENT`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `JWT_SECRET_KEY`, `SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ALLOWED_ORIGINS`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_PUBLIC_ENDPOINT_URL_S3` (optional), `AWS_REGION`, `NEON_STORAGE_BUCKET`, `LOGIN_RATE_LIMIT`, `CONTACT_RATE_LIMIT`, `ANALYTICS_RATE_LIMIT`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `CONTACT_NOTIFICATION_TO`, `CONTACT_NOTIFICATION_DRY_RUN`, `TRUSTED_PROXY_HOPS` |
 | Frontend | `VITE_API_URL` |
 | Development Compose only | `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `API_PORT`, `FRONTEND_PORT`, `LOCAL_S3_PORT` |
 | Deployment Compose | `API_PORT`, `FRONTEND_PORT` (optional host loopback ports); all backend/frontend variables in the rows above are supplied through `.env.deployment` or the deployment secret manager |
 
-For production, set `CONTACT_NOTIFICATION_DRY_RUN=false`. Set `TRUST_CLOUDFLARE_CLIENT_IP=true` only when Cloudflare is the trusted edge and overwrites `CF-Connecting-IP`. With it off, the API uses the immediate socket peer; if every request arrives through one proxy address, all visitors share one per-IP rate-limit bucket.
+For production, set `CONTACT_NOTIFICATION_DRY_RUN=false`. `TRUSTED_PROXY_HOPS` defaults to `0`, which ignores `X-Forwarded-For`. Set it to the verified number of proxies between the client and API only when that proxy chain is trusted and safely appends or overwrites the header. With it off, the API uses the immediate socket peer; if every request arrives through one proxy address, all visitors share one per-IP rate-limit bucket. Do not guess this value; verify the Render proxy chain first.
 
 ## 4. Rollback
 

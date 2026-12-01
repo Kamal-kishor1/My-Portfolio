@@ -1,8 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SeoEntityType, SeoMeta, SeoMetaInput } from "@/types/seoMeta";
 import { EMPTY_SEO_INPUT } from "@/types/seoMeta";
+import { listProjects } from "@/lib/api/projects";
+import { listPosts } from "@/lib/api/blogPosts";
+import { MediaPicker } from "../MediaPicker";
+import type { Project } from "@/types/project";
+import type { BlogPostSummary } from "@/types/blogPost";
 
 const ENTITY_TYPES: SeoEntityType[] = ["project", "blog_post", "site"];
 const TITLE_LIMIT = 60;
@@ -31,6 +36,9 @@ export function SeoMetaForm({
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [posts, setPosts] = useState<BlogPostSummary[]>([]);
+  useEffect(() => { listProjects().then(setProjects).catch(() => setProjects([])); listPosts().then(setPosts).catch(() => setPosts([])); }, []);
 
   if (entry !== prevEntry) {
     setPrevEntry(entry);
@@ -74,7 +82,7 @@ export function SeoMetaForm({
       className="admin-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
       onClick={(e) => e.target === e.currentTarget && onCancel()}
     >
-      <div className="admin-modal-panel flex max-h-[85vh] w-full max-w-2xl flex-col rounded-lg border p-6 shadow-2xl">
+      <div className="admin-modal-panel flex max-h-[85vh] w-full max-w-2xl min-h-0 flex-col rounded-lg border p-6 shadow-2xl">
         
         {/* Sticky Header */}
         <div className="admin-modal-divider mb-4 flex shrink-0 items-center justify-between border-b pb-3">
@@ -86,10 +94,10 @@ export function SeoMetaForm({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           
           {/* Scrollable Body */}
-          <div className="flex-1 overflow-y-auto pr-4 space-y-5" style={{ scrollbarWidth: "thin" }}>
+          <div className="min-h-0 flex-1 overflow-y-auto pr-4 space-y-5" style={{ scrollbarWidth: "thin" }}>
             
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="block w-full">
@@ -110,14 +118,7 @@ export function SeoMetaForm({
               </label>
 
               {input.entity_type !== "site" && (
-                <Field
-                  label={`${input.entity_type.toUpperCase()} ID`}
-                  type="number"
-                  value={input.entity_id === null ? "" : String(input.entity_id)}
-                  onChange={(v) => set("entity_id", v ? Number(v) : null)}
-                  required
-                  autoFocus
-                />
+                <label className="block w-full"><span className="admin-modal-label mb-1.5 block font-mono text-xs font-semibold uppercase tracking-wider">{input.entity_type === "project" ? "PROJECT" : "BLOG POST"}</span><select autoFocus value={input.entity_id ?? ""} onChange={(e) => set("entity_id", e.target.value ? Number(e.target.value) : null)} required className="admin-modal-field w-full rounded-md px-3 py-2 font-mono text-sm outline-none"> <option value="">Select {input.entity_type === "project" ? "project" : "post"}</option>{(input.entity_type === "project" ? projects : posts).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
               )}
             </div>
 
@@ -136,12 +137,7 @@ export function SeoMetaForm({
               <CharCount value={input.description ?? ""} limit={DESC_LIMIT} />
             </div>
 
-            <Field
-              label="OG IMAGE ID (from Media tab)"
-              type="number"
-              value={input.og_image_id === null ? "" : String(input.og_image_id)}
-              onChange={(v) => set("og_image_id", v ? Number(v) : null)}
-            />
+            <MediaPicker label="OG IMAGE" value={input.og_image_id} onChange={(id) => set("og_image_id", id)} />
 
             <div className="admin-modal-divider rounded-md border bg-[var(--admin-bg)] p-4 text-xs">
               <p className="mb-3 font-mono text-[9px] font-bold tracking-[0.15em] text-[var(--admin-text-muted)] uppercase">SEARCH PREVIEW</p>

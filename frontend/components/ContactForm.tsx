@@ -69,19 +69,19 @@ export default function ContactForm() {
   return (
     <form onSubmit={handleSubmit} noValidate className="max-w-lg space-y-5" aria-busy={state === "submitting"}>
       <div>
-        <label htmlFor="contact-name" className="mb-1 block font-mono text-xs text-[var(--color-text-muted)]">Name</label>
-        <input id="contact-name" name="name" type="text" autoComplete="name" required minLength={2} maxLength={80} aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? "contact-name-error" : undefined} onChange={() => clearError("name")} className={inputClass} />
-        {fieldErrors.name && <p id="contact-name-error" className="mt-1 font-mono text-xs text-red-500">{fieldErrors.name}</p>}
+        <label htmlFor="contact-name" className="mb-1 block font-mono text-sm text-[var(--color-text-muted)]">Name</label>
+        <input id="contact-name" name="name" type="text" autoComplete="name" placeholder="Your name" required minLength={2} maxLength={80} aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? "contact-name-error" : undefined} onChange={() => clearError("name")} className={inputClass} />
+        {fieldErrors.name && <p id="contact-name-error" className="mt-1 font-mono text-xs text-[var(--color-danger)]">{fieldErrors.name}</p>}
       </div>
       <div>
-        <label htmlFor="contact-email" className="mb-1 block font-mono text-xs text-[var(--color-text-muted)]">Email</label>
-        <input id="contact-email" name="email" type="email" autoComplete="email" required maxLength={320} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "contact-email-error" : undefined} onChange={() => clearError("email")} className={inputClass} />
-        {fieldErrors.email && <p id="contact-email-error" className="mt-1 font-mono text-xs text-red-500">{fieldErrors.email}</p>}
+        <label htmlFor="contact-email" className="mb-1 block font-mono text-sm text-[var(--color-text-muted)]">Email</label>
+        <input id="contact-email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required maxLength={320} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "contact-email-error" : undefined} onChange={() => clearError("email")} className={inputClass} />
+        {fieldErrors.email && <p id="contact-email-error" className="mt-1 font-mono text-xs text-[var(--color-danger)]">{fieldErrors.email}</p>}
       </div>
       <div>
-        <label htmlFor="contact-message" className="mb-1 block font-mono text-xs text-[var(--color-text-muted)]">Message</label>
-        <textarea id="contact-message" name="message" required minLength={10} maxLength={2000} rows={6} aria-invalid={Boolean(fieldErrors.message)} aria-describedby={fieldErrors.message ? "contact-message-error" : undefined} onChange={() => clearError("message")} className={`${inputClass} resize-y`} />
-        {fieldErrors.message && <p id="contact-message-error" className="mt-1 font-mono text-xs text-red-500">{fieldErrors.message}</p>}
+        <label htmlFor="contact-message" className="mb-1 block font-mono text-sm text-[var(--color-text-muted)]">Message</label>
+        <textarea id="contact-message" name="message" placeholder="What would you like to discuss?" required minLength={10} maxLength={2000} rows={6} aria-invalid={Boolean(fieldErrors.message)} aria-describedby={fieldErrors.message ? "contact-message-error" : undefined} onChange={() => clearError("message")} className={`${inputClass} resize-y`} />
+        {fieldErrors.message && <p id="contact-message-error" className="mt-1 font-mono text-xs text-[var(--color-danger)]">{fieldErrors.message}</p>}
       </div>
 
       <div className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
@@ -92,7 +92,7 @@ export default function ContactForm() {
       <button type="submit" disabled={state === "submitting"} className="rounded-sm bg-[var(--color-accent)] px-4 py-2 font-mono text-sm font-medium text-[var(--color-bg)] transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:opacity-50">
         {state === "submitting" ? "Sending…" : "Send message"}
       </button>
-      {state === "error" && <p className="font-mono text-xs text-red-500" aria-live="polite">Your message could not be sent. Please try again.</p>}
+      {state === "error" && <p className="font-mono text-xs text-[var(--color-danger)]" aria-live="polite">Your message could not be sent. Please try again.</p>}
     </form>
   );
 }

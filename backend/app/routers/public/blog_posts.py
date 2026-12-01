@@ -10,9 +10,13 @@ router = APIRouter(prefix="/api/blog-posts", tags=["public:blog"])
 
 @router.get("/", response_model=list[BlogPostListItem])
 def list_published_posts(db: Session = Depends(get_db)):
-    return blog_post_service.list_posts(db, published_only=True)
+    return blog_post_service.list_post_summaries(db, published_only=True)
 
 
 @router.get("/{slug}", response_model=BlogPostOut)
 def get_published_post(slug: str, db: Session = Depends(get_db)):
-    return blog_post_service.get_published_post_by_slug_or_404(db, slug)
+    post = blog_post_service.get_published_post_by_slug_or_404(db, slug)
+    result = BlogPostOut.model_validate(post)
+    if result.related_project is None:
+        result.project_id = None
+    return result

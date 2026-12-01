@@ -4,6 +4,7 @@ import { looksLikeImage } from "@/types/media";
 import type { SeoMeta } from "@/types/seoMeta";
 import { listMedia, uploadMedia } from "@/lib/api/media";
 import { createSeoMeta, listSeoMeta, updateSeoMeta } from "@/lib/api/seoMeta";
+import { Skeleton } from "../Skeleton";
 
 export function HomepagePhotoTab() {
   const [media, setMedia] = useState<MediaItem[]>([]);
@@ -127,7 +128,7 @@ export function HomepagePhotoTab() {
 
           <div className="rounded border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
             <h2 className="mb-4 font-mono text-xs tracking-[0.12em] text-[var(--admin-text)]">OR CHOOSE FROM MEDIA</h2>
-            {loading ? <p className="font-mono text-xs text-[var(--admin-text-muted)]">Loading images…</p> : media.length === 0 ? (
+            {loading ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="Loading images">{[...Array(6)].map((_, index) => <Skeleton key={index} className="aspect-square w-full" />)}</div> : media.length === 0 ? (
               <p className="font-mono text-xs text-[var(--admin-text-muted)]">No images available yet. Upload a portrait above or add one in Media.</p>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

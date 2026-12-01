@@ -12,13 +12,19 @@ from app.core.config import settings
 
 
 def get_client_ip(request: Request) -> str:
-    """Use Render's edge-overwritten client-IP header when explicitly enabled."""
-    if settings.trust_cloudflare_client_ip:
-        forwarded_ip = request.headers.get("cf-connecting-ip", "").strip()
-        try:
-            return str(ipaddress.ip_address(forwarded_ip))
-        except ValueError:
-            pass
+    """Resolve the client IP before the configured number of trusted proxies."""
+    if settings.trusted_proxy_hops > 0:
+        forwarded_for = request.headers.get("x-forwarded-for", "")
+        forwarded_ips = [value.strip() for value in forwarded_for.split(",") if value.strip()]
+        # The direct peer is one of the trusted hops but is not repeated in
+        # X-Forwarded-For, so skip one fewer entry than the configured count.
+        client_index = len(forwarded_ips) - settings.trusted_proxy_hops
+        if client_index >= 0:
+            forwarded_ip = forwarded_ips[client_index]
+            try:
+                return str(ipaddress.ip_address(forwarded_ip))
+            except ValueError:
+                pass
     return get_remote_address(request)
 
 

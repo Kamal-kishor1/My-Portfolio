@@ -1,34 +1,34 @@
 import { apiFetch as requestApi } from "./api/client";
+import type { Project, ProjectDetail } from "@/types/project";
+import type { SkillCategory } from "@/types/skill";
+import type { HomepageContentSettings } from "./api/siteSettings";
+import { cachedPublicRequest } from "./api/publicCache";
+
+export type { Project, ProjectDetail } from "@/types/project";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
-
-export type Project = {
-  id: number;
-  title: string;
-  slug: string;
-  summary: string | null;
-  description: string | null;
-  tech_stack: string[] | null;
-  repo_url: string | null;
-  live_url: string | null;
-  cover_image_url: string | null;
-  featured: boolean;
-  published: boolean;
-  created_at: string;
-};
 
 export type BlogPostListItem = {
   id: number;
   title: string;
   slug: string;
+  summary: string | null;
+  tags: string[];
+  reading_time_minutes: number;
   cover_image_url: string | null;
+  cover_image_alt_text: string | null;
+  published_at: string | null;
   published: boolean;
   created_at: string;
+  updated_at: string;
 };
 
 export type BlogPost = BlogPostListItem & {
   content: string;
-  updated_at: string;
+  cover_image_id: number | null;
+  project_id: number | null;
+  slug_locked: boolean;
+  related_project: { title: string; slug: string } | null;
 };
 
 export type ResumeEntry = {
@@ -54,17 +54,26 @@ export type PublicSiteSettings = {
   open_to_work_enabled: boolean;
   open_to_work_text: string;
   resume_available: boolean;
-};
+} & HomepageContentSettings;
 
-async function apiFetch<T>(path: string, revalidateSeconds = 60): Promise<T> {
-  void revalidateSeconds;
-  const res = await requestApi(`${API_BASE}${path}`);
-  if (!res.ok) throw new Error(`API error ${res.status} on ${path}`);
-  return res.json();
+async function apiFetch<T>(path: string): Promise<T> {
+  return cachedPublicRequest(`${API_BASE}${path}`, async () => {
+    const res = await requestApi(`${API_BASE}${path}`);
+    if (!res.ok) throw new Error(`API error ${res.status} on ${path}`);
+    return res.json();
+  });
 }
 
 export function getProjects(): Promise<Project[]> {
   return apiFetch<Project[]>("/api/projects/");
+}
+
+export function getProject(slug: string): Promise<ProjectDetail> {
+  return apiFetch<ProjectDetail>(`/api/projects/${encodeURIComponent(slug)}`);
+}
+
+export function getSkills(): Promise<SkillCategory[]> {
+  return apiFetch<SkillCategory[]>("/api/skills/");
 }
 
 export function getBlogPosts(): Promise<BlogPostListItem[]> {
@@ -91,13 +100,8 @@ export function getResumeDownloadUrl(): string {
   return `${API_BASE}/api/resume/download`;
 }
 
-export async function getHealth(): Promise<{ status: string; database?: string; checked_at?: string } | null> {
-  try {
-    const res = await requestApi(`${API_BASE}/health`);
-    return res.json();
-  } catch {
-    return null;
-  }
+export function getResumePreviewUrl(): string {
+  return `${API_BASE}/api/resume/preview`;
 }
 
 export async function submitContactMessage(payload: {

@@ -11,7 +11,6 @@ class ResumeEntryBase(BaseModel):
     description: Optional[str] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
-    sort_order: int = 0
 
 
 class ResumeEntryUpdate(BaseModel):
@@ -21,10 +20,10 @@ class ResumeEntryUpdate(BaseModel):
     description: Optional[str] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
-    sort_order: Optional[int] = None
 
 
 class ResumeEntryOut(ResumeEntryBase):
     id: int
+    sort_order: int = 0
 
     model_config = {"from_attributes": True}

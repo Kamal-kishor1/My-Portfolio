@@ -16,7 +16,7 @@
 
 > A production-grade, full-stack software engineering portfolio — not a static template, but a **dynamically-driven, API-backed platform** with a secure admin CMS, JWT authentication with refresh-token rotation, Neon Object Storage, rate-limited public endpoints, structured JSON logging, automated CI/CD pipelines, and comprehensive security automation. Engineered to the same standards as production SaaS infrastructure.
 
-**🌐 Live Deployment:**  [`Frontend`](https://my-portfolio-john-ea11.vercel.app) ` | ` [`Backend API`](https://portfolio-backend-r80f.onrender.com/health) ` | ` [`API Docs`](https://portfolio-backend-r80f.onrender.com/docs)
+**🌐 Live Deployment:**  [`Frontend`](https://my-portfolio-john-ea11.vercel.app) ` | ` [`Backend API`](https://portfolio-backend-1mxv.onrender.com/health) ` | ` [`API Docs`](https://portfolio-backend-1mxv.onrender.com/docs)
 
 ---
 
