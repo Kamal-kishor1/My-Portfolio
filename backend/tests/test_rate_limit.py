@@ -19,12 +19,11 @@ def make_request(headers: list[tuple[bytes, bytes]], client: tuple[str, int]) ->
     )
 
 
-def test_rate_limit_uses_render_client_ip_and_ignores_spoofed_x_forwarded_for(monkeypatch):
-    monkeypatch.setattr(settings, "trust_cloudflare_client_ip", True)
+def test_rate_limit_uses_client_ip_before_configured_proxy_hops(monkeypatch):
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 2)
     request = make_request(
         [
-            (b"cf-connecting-ip", b"203.0.113.17"),
-            (b"x-forwarded-for", b"198.51.100.99, 10.0.0.2"),
+            (b"x-forwarded-for", b"198.51.100.99, 203.0.113.17, 10.0.0.2"),
         ],
         ("10.0.0.3", 12345),
     )
@@ -32,8 +31,8 @@ def test_rate_limit_uses_render_client_ip_and_ignores_spoofed_x_forwarded_for(mo
     assert get_client_ip(request) == "203.0.113.17"
 
 
-def test_rate_limit_falls_back_to_socket_ip_and_ignores_untrusted_forwarded_header(monkeypatch):
-    monkeypatch.setattr(settings, "trust_cloudflare_client_ip", True)
+def test_rate_limit_falls_back_to_socket_ip_when_forwarded_chain_is_too_short(monkeypatch):
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 2)
     request = make_request(
         [(b"x-forwarded-for", b"198.51.100.99")],
         ("192.0.2.44", 12345),
@@ -42,13 +41,22 @@ def test_rate_limit_falls_back_to_socket_ip_and_ignores_untrusted_forwarded_head
     assert get_client_ip(request) == "192.0.2.44"
 
 
-def test_rate_limit_ignores_cloudflare_header_when_not_configured(monkeypatch):
-    monkeypatch.setattr(settings, "trust_cloudflare_client_ip", False)
+def test_rate_limit_ignores_spoofed_forwarded_header_when_trust_is_off(monkeypatch):
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 0)
     request = make_request(
         [
-            (b"cf-connecting-ip", b"203.0.113.17"),
             (b"x-forwarded-for", b"198.51.100.99"),
         ],
+        ("192.0.2.44", 12345),
+    )
+
+    assert get_client_ip(request) == "192.0.2.44"
+
+
+def test_rate_limit_falls_back_to_socket_ip_for_invalid_forwarded_ip(monkeypatch):
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 1)
+    request = make_request(
+        [(b"x-forwarded-for", b"10.0.0.2, not-an-ip")],
         ("192.0.2.44", 12345),
     )
 

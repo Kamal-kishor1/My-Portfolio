@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { createHealthMonitor } from "./healthMonitor.mjs";
 
 async function fetchHealth() {
-  const response = await fetch(`${import.meta.env.VITE_API_URL ?? ""}/health`, {
+  const response = await fetch(`${import.meta.env.VITE_API_URL ?? ""}/live`, {
     credentials: "include",
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
@@ -12,9 +12,8 @@ async function fetchHealth() {
   const data = await response.json();
   return {
     status: response.status,
-    healthy: data.status === "ok",
-    database: data.database === "connected" ? "connected" : null,
-    checkedAt: data.checked_at ?? "",
+    healthy: data.status === "alive",
+    checkedAt: new Date().toISOString(),
   };
 }
 
