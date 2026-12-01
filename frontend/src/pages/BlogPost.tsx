@@ -67,7 +67,7 @@ export default function BlogPostPage() {
         <ol className="space-y-2 text-sm">{toc.map((heading) => <li key={`${heading.id}-${heading.depth}`} className={heading.depth === 3 ? "ml-4" : ""}><a className="text-[var(--color-accent)] hover:underline" href={`#${heading.id}`}>{heading.text}</a></li>)}</ol>
       </nav>}
       {post.related_project && <p className="mb-8 max-w-[720px] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 text-sm text-[var(--color-text-muted)]">About project: <Link to={`/projects/${post.related_project.slug}`} className="text-[var(--color-accent)] hover:underline">{post.related_project.title}</Link></p>}
-      <article className="blog-article min-w-0 max-w-[720px] text-[var(--color-text)]">
+      <article className="blog-article min-w-0 w-full text-[var(--color-text)]">
         <MarkdownArticle content={body} />
       </article>
     </div>

@@ -12,6 +12,17 @@ const HERO_COLOR_CLASSES: Record<HeroTextColor, string> = {
   accent: "text-[var(--color-accent)]",
 };
 
+function HomeNoteCard({ post, featured = false }: { post: BlogPostListItem; featured?: boolean }) {
+  return <Link to={`/blog/${post.slug}`} className="group flex h-full flex-col rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6 transition-colors hover:border-[var(--color-accent)]">
+    <h3 className={`font-medium leading-snug transition-colors group-hover:text-[var(--color-accent)] ${featured ? "text-xl sm:text-2xl" : "text-lg"}`}>{post.title}</h3>
+    {post.summary && <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-[var(--color-text-muted)]">{post.summary}</p>}
+    <div className="mt-4 flex flex-wrap items-center gap-2">
+      <span className="font-mono text-xs text-[var(--color-text-muted)]">{post.reading_time_minutes} min read</span>
+      {post.tags.map((tag) => <span key={tag} className="rounded border border-[var(--color-border)] px-2 py-0.5 font-mono text-[10px] text-[var(--color-text-muted)]">{tag}</span>)}
+    </div>
+  </Link>;
+}
+
 export default function Home() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [posts, setPosts] = useState<BlogPostListItem[]>([]);
@@ -33,7 +44,7 @@ export default function Home() {
     }).catch(() => undefined);
   }, []);
   const featured = projects.filter((project) => project.featured).slice(0, 3);
-  const latestPost = posts[0];
+  const latestPosts = posts.slice(0, 3);
 
   return <>
     <PageMeta title="Kamal Kishor | Software Engineer" description="Software engineer focused on backend systems, practical AI, and reliable applications. Explore my work, experience, and technical interests." />
@@ -71,8 +82,11 @@ export default function Home() {
         <div className="mb-8 flex items-baseline justify-between"><h2 className="font-mono text-sm uppercase tracking-widest text-[var(--color-text-muted)]">Selected work</h2><Link to="/projects" className="font-mono text-sm text-[var(--color-accent)] hover:underline">View all &rarr;</Link></div>
         {!projectsLoaded ? <PageSkeleton rows={2} /> : featured.length > 0 ? <div className="space-y-6"><ProjectCard project={featured[0]} featured/>{featured.length > 1 && <div className={`grid gap-6 ${featured.length > 2 ? "sm:grid-cols-2" : "grid-cols-1"}`}>{featured.slice(1).map(project => <ProjectCard key={project.id} project={project}/>)}</div>}</div> : <p className="font-mono text-sm text-[var(--color-text-muted)]">no published projects yet — check back soon.</p>}
       </section>
-      {postsLoaded && latestPost && <section className="py-20"><h2 className="mb-8 font-mono text-sm uppercase tracking-widest text-[var(--color-text-muted)]">Notes &amp; engineering</h2><Link to={`/blog/${latestPost.slug}`} className="group block rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-6 transition-colors hover:border-[var(--color-accent)]"><p className="mb-2 font-mono text-xs text-[var(--color-amber)]">{new Date(latestPost.created_at).toISOString().slice(0, 10)}</p><h3 className="text-lg font-medium transition-colors group-hover:text-[var(--color-accent)]">{latestPost.title}</h3></Link></section>}
-      {!postsLoaded && <section className="py-20"><PageSkeleton rows={1} /></section>}
+      {postsLoaded && latestPosts.length > 0 && <section className="border-b border-[var(--color-border)] py-20">
+        <div className="mb-8 flex items-baseline justify-between"><h2 className="font-mono text-sm uppercase tracking-widest text-[var(--color-text-muted)]">Notes &amp; engineering</h2><Link to="/blog" className="font-mono text-sm text-[var(--color-accent)] hover:underline">View all &rarr;</Link></div>
+        <div className="space-y-6"><HomeNoteCard post={latestPosts[0]} featured/>{latestPosts.length > 1 && <div className={`grid gap-6 ${latestPosts.length > 2 ? "sm:grid-cols-2" : "grid-cols-1"}`}>{latestPosts.slice(1).map((post) => <HomeNoteCard key={post.id} post={post} />)}</div>}</div>
+      </section>}
+      {!postsLoaded && <section className="border-b border-[var(--color-border)] py-20"><div className="mb-8 flex items-baseline justify-between"><h2 className="font-mono text-sm uppercase tracking-widest text-[var(--color-text-muted)]">Notes &amp; engineering</h2><Link to="/blog" className="font-mono text-sm text-[var(--color-accent)] hover:underline">View all &rarr;</Link></div><PageSkeleton rows={2} /></section>}
       <section className="mb-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-10 sm:px-10">
         <p className="mb-3 font-mono text-xs uppercase tracking-widest text-[var(--color-text-muted)]">Next step</p>
         <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Have a backend or applied AI problem to solve?</h2>
