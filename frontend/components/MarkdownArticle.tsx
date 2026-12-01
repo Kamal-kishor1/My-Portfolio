@@ -23,7 +23,7 @@ function MermaidDiagram({ chart }: { chart: string }) {
   useEffect(() => {
     let cancelled = false;
     import("mermaid").then(async ({ default: mermaid }) => {
-      mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "dark" });
+      mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "dark", layout: "dagre" });
       const rendered = await mermaid.render(`diagram-${Math.random().toString(36).slice(2)}`, chart);
       if (!cancelled) setSvg(rendered.svg);
     }).catch(() => { if (!cancelled) setFailed(true); });
