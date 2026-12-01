@@ -1,3 +1,5 @@
+import { removeHtmlComments } from "./removeHtmlComments.mjs";
+
 export function parseBlogContent(content: string): { body: string; tags: string[] } {
   let body = content;
   let tags: string[] = [];
@@ -18,7 +20,7 @@ export function parseBlogContent(content: string): { body: string; tags: string[
       body = body.replace(/^Tags\s*:\s*.*(?:\r?\n|$)/im, "");
     }
   }
-  body = body.replace(/\\?<!--[\s\S]*?-->/g, "");
+  body = removeHtmlComments(body);
   return { body, tags };
 }
 
