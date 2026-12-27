@@ -13,7 +13,7 @@
   "dependencies": {
     "@tailwindcss/typography": "^0.5.20",
     "@vitejs/plugin-react": "^6.1.2",
-    "axios": "^1.21.0",
+    "axios": "^1.22.0",
     "katex": "^0.19.1",
     "lucide-react": "^1.66.0",
     "mermaid": "^12.3.0",
